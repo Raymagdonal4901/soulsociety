@@ -1,0 +1,176 @@
+@import "tailwindcss";
+
+@keyframes rainbowFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes rainbowHaloSpin {
+  0% {
+    filter: hue-rotate(0deg) saturate(1.35) brightness(1.1);
+  }
+  100% {
+    filter: hue-rotate(360deg) saturate(1.35) brightness(1.1);
+  }
+}
+
+@keyframes butterflyWings {
+  0%, 100% {
+    transform: scaleX(1) scaleY(1);
+  }
+  50% {
+    transform: scaleX(0.32) scaleY(1.06);
+  }
+}
+
+@keyframes butterflyFloatPath1 {
+  0% {
+    transform: translate(-115px, 68px) rotate(-18deg) scale(0.78);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  65% {
+    transform: translate(-18px, -14px) rotate(10deg) scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(0px, -6px) rotate(0deg) scale(1.15);
+    opacity: 1;
+  }
+}
+
+@keyframes butterflyFloatPath2 {
+  0% {
+    transform: translate(120px, 52px) rotate(22deg) scale(0.75);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(26px, -22px) rotate(-12deg) scale(0.95);
+    opacity: 0.95;
+  }
+}
+
+@keyframes butterflyHover {
+  0%, 100% {
+    transform: translateY(0px) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-9px) rotate(5deg);
+  }
+}
+
+@keyframes senkaimonVortex {
+  0% {
+    transform: rotate(0deg) scale(0.96);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.05);
+  }
+  100% {
+    transform: rotate(360deg) scale(0.96);
+  }
+}
+
+@keyframes cardEmerge {
+  0% {
+    opacity: 0;
+    transform: scale(0.62) translateY(20px);
+    filter: brightness(2.2);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.05) translateY(-3px);
+    filter: brightness(1.2);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0px);
+    filter: brightness(1);
+  }
+}
+
+.ur-rainbow-border {
+  position: relative;
+  border-color: transparent;
+  background-image:
+    linear-gradient(to bottom, #0f172a, #090d1a),
+    linear-gradient(115deg, #ff2a85, #ff8a00, #fde047, #22c55e, #06b6d4, #6366f1, #e879f9, #ff2a85);
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  background-size: 100% 100%, 300% 300%;
+  animation: rainbowFlow 2.6s linear infinite;
+  box-shadow:
+    0 0 18px rgba(232, 121, 249, 0.45),
+    0 0 30px rgba(34, 211, 238, 0.28),
+    inset 0 0 14px rgba(250, 204, 21, 0.18);
+}
+
+.ur-rainbow-badge {
+  background: linear-gradient(90deg, #ff3b8d, #ff9900, #fde047, #34d399, #22d3ee, #a855f7, #ff3b8d);
+  background-size: 280% 280%;
+  animation: rainbowFlow 2.2s linear infinite;
+  color: #020617;
+  font-weight: 900;
+  box-shadow: 0 0 12px rgba(244, 114, 182, 0.65);
+}
+
+.ur-rainbow-text {
+  background: linear-gradient(90deg, #fb7185, #fbbf24, #4ade80, #22d3ee, #c084fc, #fb7185);
+  background-size: 260% 260%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: rainbowFlow 2.4s linear infinite;
+}
+
+.ur-rainbow-aura {
+  background: conic-gradient(
+    from 0deg,
+    rgba(255, 59, 141, 0.65),
+    rgba(255, 165, 0, 0.65),
+    rgba(250, 204, 21, 0.65),
+    rgba(52, 211, 153, 0.65),
+    rgba(34, 211, 238, 0.65),
+    rgba(168, 85, 247, 0.7),
+    rgba(255, 59, 141, 0.65)
+  );
+  animation: senkaimonVortex 4s linear infinite;
+}
+
+.animate-butterfly-wings {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: butterflyWings 0.22s ease-in-out infinite;
+}
+
+.animate-butterfly-path1 {
+  animation: butterflyFloatPath1 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-butterfly-path2 {
+  animation: butterflyFloatPath2 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-butterfly-hover {
+  animation: butterflyHover 2.2s ease-in-out infinite;
+}
+
+.animate-senkaimon-spin {
+  animation: senkaimonVortex 6s linear infinite;
+}
+
+.animate-card-emerge {
+  animation: cardEmerge 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
