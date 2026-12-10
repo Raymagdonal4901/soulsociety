@@ -127,3 +127,79 @@ export function getRarityVisual(rarity) {
       };
   }
 }
+
+export const SENKAIMON_PITY_LIMITS = {
+  SS: 30,
+  UR: 60,
+};
+
+export function rollUnifiedSummonBatch(count = 1, pityState = { pitySS: 0, pityUR: 0 }, pool = []) {
+  let nextPitySS = pityState?.pitySS || 0;
+  let nextPityUR = pityState?.pityUR || 0;
+  const totalWeight = UNIFIED_SUMMON_TIERS.reduce((acc, t) => acc + t.weight, 0);
+  const units = [];
+
+  for (let i = 0; i < count; i += 1) {
+    nextPitySS += 1;
+    nextPityUR += 1;
+
+    let rolledRarity = 'C';
+    if (nextPityUR >= SENKAIMON_PITY_LIMITS.UR) {
+      rolledRarity = 'UR';
+    } else if (nextPitySS >= SENKAIMON_PITY_LIMITS.SS) {
+      rolledRarity = Math.random() < 0.2 ? 'UR' : 'SS';
+    } else {
+      let cursor = Math.random() * totalWeight;
+      for (const tier of UNIFIED_SUMMON_TIERS) {
+        cursor -= tier.weight;
+        if (cursor <= 0) {
+          rolledRarity = tier.rarity;
+          break;
+        }
+      }
+    }
+
+    if (rolledRarity === 'UR') {
+      nextPityUR = 0;
+      nextPitySS = 0;
+    } else if (rolledRarity === 'SS') {
+      nextPitySS = 0;
+    }
+
+    const candidates = pool.filter((u) => u.rarity === rolledRarity);
+    const activePool = candidates.length > 0 ? candidates : pool;
+    const pick = activePool[Math.floor(Math.random() * activePool.length)];
+    if (!pick) continue;
+
+    const inferredFaction =
+      pick.faction ||
+      (pick.image?.includes('/arrancars/')
+        ? 'arrancar'
+        : pick.image?.includes('/captains/')
+          ? 'captain'
+          : 'reaper');
+
+    units.push({
+      ...pick,
+      templateId: pick.templateId ?? pick.id,
+      faction: inferredFaction,
+      instanceId: `sum_${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}`,
+      level: 1,
+      exp: 0,
+      equippedWeaponId: null,
+      equippedMaskId: null,
+      isStaked: false,
+      injured: false,
+      kidoLevel: 1,
+    });
+  }
+
+  return {
+    units,
+    nextPityState: {
+      pitySS: nextPitySS,
+      pityUR: nextPityUR,
+    },
+  };
+}
+

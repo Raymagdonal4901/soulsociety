@@ -1,20 +1,30 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { isSignatureWeaponMatch, resolveWeaponDisplay } from '../data/weapons';
 import { resolveArrancarDisplay } from '../data/arrancars';
-import { canUnitEquipMask, getMaskFacePlacement } from '../data/masks';
+import { canUnitEquipMask, getCharacterFaceAnchor, getMaskFacePlacement } from '../data/masks';
 import { getRarityVisual } from '../data/rarityEffects';
+import { getPixelMaskDataUrl } from '../utils/pixelMask';
+import { AnimatedCharacterSprite } from './AnimatedCharacterSprite';
+
+function usePixelMaskUrl(src, maskObj, faceYaw = -0.21) {
+  const [, setTick] = useState(0);
+  const bump = useCallback(() => setTick((t) => t + 1), []);
+  return src ? getPixelMaskDataUrl(src, maskObj, faceYaw, bump) : null;
+}
 
 /**
  * แสดงภาพตัวละครพร้อมอาวุธจับตรงตำแหน่งมือพอดี หน้ากากฮอลโลว์ ร่างปลดปล่อยอารันคาร์ และออร่าตามระดับ B–UR (UR สีรุ้ง)
  */
-export function CharacterAvatar({ char, sizeClass = 'w-16 h-16' }) {
+export function CharacterAvatar({ char, sizeClass = 'w-16 h-16', animated = false }) {
   const arrancarInfo = char?.faction === 'arrancar' ? resolveArrancarDisplay(char) : null;
   const isSegunda = (arrancarInfo?.releaseStage ?? 1) >= 2;
   const charImgSrc = arrancarInfo?.image || char?.image;
+  const faceAnchor = animated ? getCharacterFaceAnchor(char) : null;
   const rarityVis = getRarityVisual(char?.rarity);
 
   const weapon = char?.equippedWeapon;
-  const resolved = weapon ? resolveWeaponDisplay(weapon, undefined, char) : null;
+  const effectiveChar = charImgSrc && char ? { ...char, effectiveImage: charImgSrc } : char;
+  const resolved = weapon ? resolveWeaponDisplay(weapon, undefined, effectiveChar) : null;
   const weaponSrc = resolved?.handImage || null;
   const stage = resolved?.stage || 1;
   const isStage2 = stage >= 2;
@@ -27,18 +37,25 @@ export function CharacterAvatar({ char, sizeClass = 'w-16 h-16' }) {
       : weapon?.effectColor || '#facc15';
 
   const hold = resolved?.holdPose;
-  const fistX = hold?.fistX ?? (char?.wideBody ? 0.29 : 0.355);
-  const fistY = hold?.fistY ?? 0.678;
-  const wScale = hold?.scale ?? (isStage3 ? 1.05 : isStage2 ? 0.82 : 0.78);
-  const gripX = hold?.gripX ?? 0.85;
-  const gripY = hold?.gripY ?? 0.71;
+  const fistX = hold?.fistX ?? (char?.wideBody ? 0.30 : 0.355);
+  const fistY = hold?.fistY ?? 0.68;
+  const wScale = hold?.scale ?? (isStage3 ? 0.86 : isStage2 ? 0.68 : 0.62);
+  const gripX = hold?.gripX ?? 0.76;
+  const gripY = hold?.gripY ?? 0.64;
   const leftStylePct = `${(fistX - wScale * gripX) * 100}%`;
   const topStylePct = `${(fistY - wScale * gripY) * 100}%`;
-  const rightFistX = char?.wideBody ? 0.71 : 0.645;
-  const rightStylePct = `${(rightFistX - wScale * (1 - gripX)) * 100}%`;
+  const rightFistX = hold?.rightFistX ?? (char?.wideBody ? 0.67 : 0.625);
+  const rightFistY = hold?.rightFistY ?? fistY;
+  const rightStylePct = `${(rightFistX - wScale * gripX) * 100}%`;
+  const rightTopStylePct = `${(rightFistY - wScale * gripY) * 100}%`;
   const wSizePct = `${wScale * 100}%`;
-  const mask = canUnitEquipMask(char) ? char?.equippedMask : null;
-  const maskPos = mask ? getMaskFacePlacement(char) : null;
+  const mask = canUnitEquipMask(char, char?.equippedMask) ? char?.equippedMask : null;
+  const maskPos = mask ? getMaskFacePlacement(char, mask) : null;
+  const pixelMaskUrl = usePixelMaskUrl(mask?.image, mask, maskPos?.faceYaw ?? -0.21);
+  const gripRotateDeg = hold?.rotateDeg ?? 0;
+  const showFistClasp = Boolean(weaponSrc && !hold?.behindChar && !char?.isModular);
+  const fistSkin = hold?.fistColor || '#e3b9b0';
+  const isRightHandWeapon = fistX > 0.5;
   const weaponFilter = isStage3
     ? `drop-shadow(0 0 8px ${auraHex}) drop-shadow(0 0 3px #fde047)`
     : isStage2
@@ -64,8 +81,20 @@ export function CharacterAvatar({ char, sizeClass = 'w-16 h-16' }) {
                     : `radial-gradient(circle, ${auraHex}32 0%, transparent 72%)`,
                 }
           }
-          className={`absolute ${rarityVis.isRainbow || isStage3 || isSegunda ? '-inset-3.5' : '-inset-2'} rounded-full pointer-events-none ${rarityVis.isRainbow ? rarityVis.avatarRing : 'animate-pulse'}`}
+          className={`absolute ${rarityVis.isRainbow || isStage3 || isSegunda ? '-inset-6' : '-inset-2'} rounded-full pointer-events-none ${rarityVis.isRainbow ? rarityVis.avatarRing : 'animate-pulse'}`}
         />
+      )}
+
+      {/* เอฟเฟคใส่หน้ากาก: สายฟ้าเส้นเล็กๆ หลายเส้นพุ่งจากพื้นขึ้นด้านบนแบบซุปเปอร์ไซย่า 2 (ไม่มีออร่า) */}
+      {mask && (
+        <div className="absolute -inset-4 pointer-events-none overflow-visible z-20">
+          <div className="absolute bottom-0 left-[18%] w-1 h-7 bg-amber-300 rounded-full animate-ssj2-surge shadow-[0_0_10px_#fde047]" style={{ animationDelay: '0s' }} />
+          <div className="absolute bottom-0 left-[36%] w-1.5 h-8 bg-cyan-300 rounded-full animate-ssj2-surge shadow-[0_0_10px_#67e8f9]" style={{ animationDelay: '0.12s' }} />
+          <div className="absolute bottom-0 left-[52%] w-1 h-6 bg-yellow-200 rounded-full animate-ssj2-surge shadow-[0_0_10px_#fef08a]" style={{ animationDelay: '0.25s' }} />
+          <div className="absolute bottom-0 left-[72%] w-1.5 h-7 bg-purple-300 rounded-full animate-ssj2-surge shadow-[0_0_10px_#d8b4fe]" style={{ animationDelay: '0.18s' }} />
+          <div className="absolute bottom-0 left-[85%] w-1 h-8 bg-fuchsia-300 rounded-full animate-ssj2-surge shadow-[0_0_10px_#f0abfc]" style={{ animationDelay: '0.35s' }} />
+          <div className="absolute bottom-0 left-[30%] w-1 h-6 bg-rose-200 rounded-full animate-ssj2-surge shadow-[0_0_10px_#fb7185]" style={{ animationDelay: '0.42s' }} />
+        </div>
       )}
 
       {/* ระดับ 3 (ปลดปล่อยวิญญาณ): จิตวิญญาณประจำดาบลอยอลังการแบบจางๆ ด้านหลังตัวละคร */}
@@ -95,28 +124,39 @@ export function CharacterAvatar({ char, sizeClass = 'w-16 h-16' }) {
         />
       )}
 
-      <img
-        src={charImgSrc}
-        alt={char.name}
-        style={charFilter ? { filter: charFilter } : undefined}
-        className="relative w-full h-full object-contain [image-rendering:pixelated]"
-      />
-      {/* หน้ากากฮอลโลว์สวมกระชับแนวสายตาบนใบหน้าจริง (เฉพาะยมทูตและหัวหน้าหน่วย) */}
-      {mask?.image && maskPos && (
+      {animated ? (
+        <AnimatedCharacterSprite
+          src={charImgSrc}
+          alt={char.name}
+          faceAnchor={faceAnchor}
+          seedKey={char?.instanceId || char?.id || char?.name}
+          style={charFilter ? { filter: charFilter } : undefined}
+        />
+      ) : (
         <img
-          src={mask.image}
+          src={charImgSrc}
+          alt={char.name}
+          style={charFilter ? { filter: charFilter } : undefined}
+          className="relative w-full h-full object-contain [image-rendering:pixelated]"
+        />
+      )}
+
+      {/* หน้ากากฮอลโลว์เนียนสมูท สวมเต็มใบหน้าครอบแก้มถึงปลายคางและหันตามทิศทางใบหน้า */}
+      {pixelMaskUrl && maskPos && (
+        <img
+          src={pixelMaskUrl}
           alt={mask.name}
           style={{
             left: `${maskPos.leftRatio * 100}%`,
             top: `${maskPos.topRatio * 100}%`,
             width: `${maskPos.widthRatio * 100}%`,
             height: `${maskPos.heightRatio * 100}%`,
-            transform: `rotate(${maskPos.rotateDeg}deg)`,
-            opacity: 0.96,
+            filter: 'drop-shadow(0 1px 1.5px rgba(10,6,18,0.58))',
           }}
-          className="absolute pointer-events-none object-fill drop-shadow-[0_1px_2px_rgba(10,8,22,0.85)]"
+          className="absolute pointer-events-none object-fill"
         />
       )}
+
       {weaponSrc && !hold?.behindChar && (
         <>
           <img
@@ -127,32 +167,82 @@ export function CharacterAvatar({ char, sizeClass = 'w-16 h-16' }) {
               top: topStylePct,
               width: wSizePct,
               height: wSizePct,
+              transformOrigin: `${gripX * 100}% ${gripY * 100}%`,
+              transform: gripRotateDeg ? `rotate(${gripRotateDeg}deg)` : undefined,
               filter: isStage3
                 ? `drop-shadow(0 0 8px ${auraHex}) drop-shadow(0 0 3px #fde047)`
                 : isStage2
                   ? `drop-shadow(0 0 6px ${auraHex})`
-                  : 'drop-shadow(0 1px 2px rgba(0,0,0,0.85))',
+                  : 'drop-shadow(0 1px 2px rgba(0,0,0,0.88))',
             }}
             className="absolute pointer-events-none"
           />
-          {weapon.dual && (
-            <img
-              src={weaponSrc}
-              alt={`${resolved.name} (2)`}
+
+          {/* กำปั้นมือพิกเซลสีผิวเดียวกับตัวละคร กุมทับด้ามจับให้แนบสนิทไม่ลอย */}
+          {showFistClasp && (
+            <svg
+              viewBox="0 0 9 9"
+              shapeRendering="crispEdges"
               style={{
-                left: rightStylePct,
-                top: topStylePct,
-                width: wSizePct,
-                height: wSizePct,
-                transform: 'scaleX(-1)',
-                filter: isStage3
-                  ? `drop-shadow(0 0 8px ${auraHex}) drop-shadow(0 0 3px #fde047)`
-                  : isStage2
-                    ? `drop-shadow(0 0 6px ${auraHex})`
-                    : 'drop-shadow(0 1px 2px rgba(0,0,0,0.85))',
+                left: `${fistX * 100}%`,
+                top: `${fistY * 100}%`,
+                width: '7.4%',
+                height: '7.4%',
+                transform: `translate(-50%, -50%)${isRightHandWeapon ? ' scaleX(-1)' : ''}${gripRotateDeg ? ` rotate(${Math.round(gripRotateDeg * 0.4)}deg)` : ''}`,
               }}
-              className="absolute pointer-events-none"
-            />
+              className="absolute pointer-events-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]"
+            >
+              <rect x="2" y="1" width="5" height="7" fill="#18101c" />
+              <rect x="1" y="2" width="7" height="5" fill="#18101c" />
+              <rect x="2" y="2" width="5" height="5" fill={fistSkin} />
+              <rect x="2" y="5" width="5" height="2" fill="rgba(24,14,22,0.22)" />
+              <rect x="3" y="3" width="1" height="3" fill="rgba(24,14,22,0.34)" />
+              <rect x="5" y="3" width="1" height="3" fill="rgba(24,14,22,0.34)" />
+            </svg>
+          )}
+
+          {weapon.dual && (
+            <>
+              <img
+                src={weaponSrc}
+                alt={`${resolved.name} (2)`}
+                style={{
+                  left: rightStylePct,
+                  top: rightTopStylePct,
+                  width: wSizePct,
+                  height: wSizePct,
+                  transformOrigin: `${gripX * 100}% ${gripY * 100}%`,
+                  transform: `scaleX(-1)${gripRotateDeg ? ` rotate(${gripRotateDeg}deg)` : ''}`,
+                  filter: isStage3
+                    ? `drop-shadow(0 0 8px ${auraHex}) drop-shadow(0 0 3px #fde047)`
+                    : isStage2
+                      ? `drop-shadow(0 0 6px ${auraHex})`
+                      : 'drop-shadow(0 1px 2px rgba(0,0,0,0.88))',
+                }}
+                className="absolute pointer-events-none"
+              />
+              {showFistClasp && (
+                <svg
+                  viewBox="0 0 9 9"
+                  shapeRendering="crispEdges"
+                  style={{
+                    left: `${rightFistX * 100}%`,
+                    top: `${rightFistY * 100}%`,
+                    width: '7.4%',
+                    height: '7.4%',
+                    transform: `translate(-50%, -50%) scaleX(-1)${gripRotateDeg ? ` rotate(${Math.round(gripRotateDeg * 0.4)}deg)` : ''}`,
+                  }}
+                  className="absolute pointer-events-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]"
+                >
+                  <rect x="2" y="1" width="5" height="7" fill="#18101c" />
+                  <rect x="1" y="2" width="7" height="5" fill="#18101c" />
+                  <rect x="2" y="2" width="5" height="5" fill={fistSkin} />
+                  <rect x="2" y="5" width="5" height="2" fill="rgba(24,14,22,0.22)" />
+                  <rect x="3" y="3" width="1" height="3" fill="rgba(24,14,22,0.34)" />
+                  <rect x="5" y="3" width="1" height="3" fill="rgba(24,14,22,0.34)" />
+                </svg>
+              )}
+            </>
           )}
         </>
       )}
@@ -219,17 +309,26 @@ export function WeaponIcon({ weapon, sizeClass = 'w-12 h-12', forceStage }) {
 }
 
 /**
- * แสดงไอคอนหน้ากากฮอลโลว์ในคลัง
+ * แสดงไอคอนหน้ากากฮอลโลว์แบบ Pixel Art เต็มใบหน้า
  */
-export function MaskIcon({ mask, sizeClass = 'w-12 h-12' }) {
+export function MaskIcon({ mask, sizeClass = 'w-12 h-12', showOwner = false }) {
+  const pixelSrc = usePixelMaskUrl(mask?.image, mask, -0.14);
   if (!mask?.image) return null;
   return (
-    <div className={`relative shrink-0 ${sizeClass}`}>
-      <img
-        src={mask.image}
-        alt={mask.name}
-        className="w-full h-full object-contain [image-rendering:pixelated]"
-      />
+    <div className="inline-flex flex-col items-center">
+      <div className={`relative shrink-0 ${sizeClass}`}>
+        <img
+          src={pixelSrc || mask.image}
+          alt={mask.name}
+          className="w-full h-full object-contain"
+        />
+      </div>
+      {showOwner && mask?.ownerName && (
+        <span className="text-[10px] font-black text-amber-300 truncate max-w-[84px] text-center mt-0.5 leading-tight">
+          {mask.ownerName}
+        </span>
+      )}
     </div>
   );
 }
+

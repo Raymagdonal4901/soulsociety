@@ -3,7 +3,7 @@ import { Flame, Sword, Skull, Sparkles, BookOpen, Zap, Coins, Shield } from 'luc
 import { REAPER_POOL } from '../data/reapers';
 import { CHARACTER_POOL } from '../data/characters';
 import { ARRANCAR_POOL } from '../data/arrancars';
-import { UNIFIED_SUMMON_TIERS, getRarityVisual } from '../data/rarityEffects';
+import { UNIFIED_SUMMON_TIERS, RARITY_RANK_SCORE, getRarityVisual } from '../data/rarityEffects';
 import { HellButterfly } from './SenkaimonModal';
 
 const TOTAL_POOL_COUNT = REAPER_POOL.length + CHARACTER_POOL.length + ARRANCAR_POOL.length;
@@ -47,13 +47,18 @@ export function BloodWarGacha({
   reaperCount,
   captainCount,
   arrancarCount,
+  pityState = { pitySS: 0, pityUR: 0 },
   onSummon,
   lastSummonBatch,
   onOpenCodex,
 }) {
   const totalOwned = reaperCount + captainCount + arrancarCount;
   const remainingSlots = Math.max(0, MAX_UNIFIED_SLOTS - totalOwned);
-  const maxMulti = Math.min(5, Math.max(1, remainingSlots));
+  const batch5 = remainingSlots > 0 ? Math.min(5, remainingSlots) : 5;
+  const batch10 = remainingSlots > 0 ? Math.min(10, remainingSlots) : 10;
+  const canSummon1 = remainingSlots > 0 && tokens >= PULL_COST;
+  const canSummon5 = remainingSlots > 1 && tokens >= batch5 * PULL_COST;
+  const canSummon10 = remainingSlots > 5 && tokens >= batch10 * PULL_COST;
 
   return (
     <section className="relative overflow-hidden rounded-2xl border border-red-900/60 bg-gradient-to-br from-slate-950 via-red-950/30 to-slate-950 shadow-2xl">
@@ -155,6 +160,16 @@ export function BloodWarGacha({
                 ))}
               </div>
 
+              {/* แถบ Pity Counter การันตี SS และ UR */}
+              <div className="rounded-xl border border-amber-500/30 bg-slate-950/75 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
+                <span className="text-rose-300 font-bold">
+                  🔥 การันตี SS+: <strong className="text-white">{pityState.pitySS}/30</strong>
+                </span>
+                <span className="ur-rainbow-text font-black">
+                  🌈 การันตี UR สีรุ้ง: {pityState.pityUR}/60
+                </span>
+              </div>
+
               {/* ตัวอย่างนักรบเด่นประจำตู้ (มีแสงออร่าระดับ B - UR) */}
               <div className="grid grid-cols-5 gap-2">
                 {FEATURED_PREVIEWS.map((pv, i) => {
@@ -194,26 +209,36 @@ export function BloodWarGacha({
               </div>
             </div>
 
-            {/* ปุ่มเปิดประตูเซ็นไกมง x1 และ x5 */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-white/10">
+            {/* ปุ่มเปิดประตูเซ็นไกมง x1, x5 และ x10 */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-white/10">
               <button
                 type="button"
                 onClick={() => onSummon(1)}
-                disabled={remainingSlots <= 0 || tokens < PULL_COST}
-                className="bg-gradient-to-r from-rose-600 via-red-500 to-amber-500 hover:brightness-110 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white px-4 py-3 rounded-xl font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg transition cursor-pointer disabled:cursor-not-allowed"
+                disabled={!canSummon1}
+                className="bg-gradient-to-r from-sky-600 to-indigo-600 hover:brightness-110 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white px-3 py-3 rounded-xl font-extrabold text-xs md:text-sm flex items-center justify-center gap-1.5 shadow-lg transition cursor-pointer disabled:cursor-not-allowed tabular-nums whitespace-nowrap"
               >
-                <Sword className="w-4 h-4" />
-                เปิดประตูเซ็นไกมง x1 ({PULL_COST} $SOUL)
+                <Sword className="w-4 h-4 shrink-0" />
+                สุ่ม x1 ({PULL_COST} $SOUL)
               </button>
 
               <button
                 type="button"
-                onClick={() => onSummon(maxMulti)}
-                disabled={remainingSlots <= 0 || tokens < PULL_COST}
-                className="bg-gradient-to-r from-fuchsia-600 via-purple-600 to-cyan-500 hover:brightness-110 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white px-4 py-3 rounded-xl font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg transition cursor-pointer disabled:cursor-not-allowed"
+                onClick={() => onSummon(batch5)}
+                disabled={!canSummon5}
+                className="bg-gradient-to-r from-rose-600 via-red-500 to-amber-500 hover:brightness-110 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white px-3 py-3 rounded-xl font-extrabold text-xs md:text-sm flex items-center justify-center gap-1.5 shadow-lg transition cursor-pointer disabled:cursor-not-allowed tabular-nums whitespace-nowrap"
               >
-                <Zap className="w-4 h-4" />
-                เปิดประตูใหญ่รวดเดียว x{maxMulti} ({maxMulti * PULL_COST} $SOUL)
+                <Flame className="w-4 h-4 shrink-0" />
+                สุ่ม x{batch5} ({batch5 * PULL_COST} $SOUL)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onSummon(batch10)}
+                disabled={!canSummon10}
+                className="bg-gradient-to-r from-fuchsia-600 via-purple-600 to-cyan-500 hover:brightness-110 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white px-3 py-3 rounded-xl font-extrabold text-xs md:text-sm flex items-center justify-center gap-1.5 shadow-lg transition cursor-pointer disabled:cursor-not-allowed tabular-nums whitespace-nowrap"
+              >
+                <Zap className="w-4 h-4 shrink-0" />
+                สุ่ม x{batch10} ({batch10 * PULL_COST} $SOUL)
               </button>
             </div>
           </div>
@@ -232,23 +257,32 @@ export function BloodWarGacha({
             {lastSummonBatch && lastSummonBatch.units.length > 0 ? (
               <div className="my-auto py-3">
                 <div
-                  className={`grid gap-2.5 ${
+                  className={`grid gap-2 ${
                     lastSummonBatch.units.length === 1
                       ? 'grid-cols-1 max-w-[230px] mx-auto'
-                      : 'grid-cols-2 sm:grid-cols-3'
+                      : lastSummonBatch.units.length > 5
+                        ? 'grid-cols-2 sm:grid-cols-5'
+                        : 'grid-cols-2 sm:grid-cols-3'
                   }`}
                 >
-                  {lastSummonBatch.units.map((u) => {
+                  {[...lastSummonBatch.units]
+                    .sort((a, b) => (RARITY_RANK_SCORE[b.rarity] || 0) - (RARITY_RANK_SCORE[a.rarity] || 0))
+                    .map((u, idx) => {
                     const vis = getRarityVisual(u.rarity);
+                    const isTenBatch = lastSummonBatch.units.length > 5;
+                    const uKey = u.instanceId || `gacha_unit_${u.id}_${idx}`;
                     return (
-                      <div key={u.id} className={`relative rounded-xl p-2.5 text-center ${vis.cardClass}`}>
-                        <div className="flex items-center justify-between text-[10px] mb-1">
-                          <span className="text-slate-400 font-mono">#{String(u.templateId).padStart(2, '0')}</span>
-                          <span className={`px-1.5 py-0.2 rounded border font-black ${vis.badgeClass}`}>
-                            {vis.isRainbow ? '🌈 UR' : `ระดับ ${u.rarity}`}
+                      <div
+                        key={uKey}
+                        className={`relative rounded-xl text-center ${isTenBatch ? 'p-1.5' : 'p-2.5'} ${vis.cardClass}`}
+                      >
+                        <div className="flex items-center justify-between text-[9px] mb-1">
+                          <span className="text-slate-300 font-bold">#{String(u.templateId).padStart(2, '0')}</span>
+                          <span className={`px-1.5 py-0.5 rounded-[3px] border font-bold ${vis.badgeClass}`}>
+                            {vis.isRainbow ? 'UR' : u.rarity}
                           </span>
                         </div>
-                        <div className="relative flex justify-center py-1">
+                        <div className="relative flex justify-center py-0.5">
                           {vis.hasGlow && (
                             <div
                               style={
@@ -262,15 +296,24 @@ export function BloodWarGacha({
                           <img
                             src={u.image}
                             alt={u.name}
+                            referrerPolicy="no-referrer"
                             style={vis.hasGlow ? { filter: vis.avatarShadow } : undefined}
                             className={`relative ${
-                              lastSummonBatch.units.length === 1 ? 'w-20 h-20' : 'w-14 h-14'
+                              lastSummonBatch.units.length === 1
+                                ? 'w-20 h-20'
+                                : isTenBatch
+                                  ? 'w-11 h-11'
+                                  : 'w-14 h-14'
                             } object-contain [image-rendering:pixelated]`}
                           />
                         </div>
-                        <div className="font-bold text-xs text-white truncate mt-1">{u.name}</div>
-                        {u.squad && <div className="text-[10px] text-sky-300/90 truncate">{u.squad}</div>}
-                        <div className="text-[10px] text-emerald-400 font-bold mt-0.5">Base {u.baseAtk} ATK</div>
+                        <div className={`font-bold text-white truncate mt-1 ${isTenBatch ? 'text-[10px]' : 'text-xs'}`}>
+                          {u.name}
+                        </div>
+                        {!isTenBatch && u.squad && <div className="text-[10px] text-sky-300/90 truncate">{u.squad}</div>}
+                        <div className={`text-emerald-400 font-bold mt-0.5 tabular-nums ${isTenBatch ? 'text-[9px]' : 'text-[10px]'}`}>
+                          ATK {u.baseAtk}
+                        </div>
                       </div>
                     );
                   })}
@@ -290,7 +333,7 @@ export function BloodWarGacha({
             )}
 
             <div className="text-[11px] text-slate-500 text-center border-t border-slate-800/80 pt-2">
-              รวม 3 ฝ่าย {TOTAL_POOL_COUNT} แบบ • B (เขียว) • A (ม่วง) • S (ทอง) • SS (แดงชาด) • UR (สีรุ้ง)
+              รวม 3 ฝ่าย {TOTAL_POOL_COUNT} แบบ • UR (สีรุ้ง) • SS (แดงชาด) • S (ทอง) • A (ม่วง) • B (เขียว)
             </div>
           </div>
         </div>

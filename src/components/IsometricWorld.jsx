@@ -36,8 +36,10 @@ import {
 import { isSignatureWeaponMatch, resolveWeaponDisplay } from '../data/weapons';
 import { resolveArrancarDisplay } from '../data/arrancars';
 import { canUnitEquipMask, getMaskFacePlacement } from '../data/masks';
+import { getPixelMaskCanvas } from '../utils/pixelMask';
 import { getRarityVisual } from '../data/rarityEffects';
 import { CharacterAvatar } from './CharacterAvatar';
+import { drawModularCharacterToCanvas } from '../utils/modularCharacter';
 
 const SOUL_WARP_GATE = SPAWN_POINTS.senkaimon;
 const SOUL_HELL_GATE = SPAWN_POINTS.hellGate;
@@ -653,7 +655,41 @@ export function IsometricWorld({
       const urRainbowColor = `hsl(${Math.floor((nowSec * 150) % 360)}, 95%, 64%)`;
       const unitAuraColor = rarityVis.isRainbow ? urRainbowColor : rarityVis.hasGlow ? rarityVis.auraColor : null;
       const charImg = getImg(arrancarInfo?.image || unit.image);
-      if (charImg) {
+      if (unit.isModular && unit.modularConfig) {
+        if (unitAuraColor) {
+          ctx.save();
+          const pulse = 0.72 + 0.28 * Math.sin(nowSec * 4 + wx * 0.03);
+          ctx.strokeStyle = unitAuraColor;
+          ctx.lineWidth = rarityVis.isRainbow ? 2.4 : 1.5;
+          ctx.globalAlpha = rarityVis.isRainbow ? 0.85 : 0.45 * pulse;
+          ctx.shadowColor = unitAuraColor;
+          ctx.shadowBlur = rarityVis.isRainbow ? 14 : 8;
+          ctx.beginPath();
+          ctx.ellipse(wx, baseY + 2, 19 * pulse, 8 * pulse, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        const resolvedW = unit.equippedWeapon ? resolveWeaponDisplay(unit.equippedWeapon, undefined, unit) : null;
+        const wImg = resolvedW?.handImage ? getImg(resolvedW.handImage) : null;
+        const sImg = resolvedW?.spiritImage ? getImg(resolvedW.spiritImage) : null;
+        const mImg = canUnitEquipMask(unit) && unit.equippedMask?.image ? getImg(unit.equippedMask.image) : null;
+        const modPose = swingTimer > 0 ? 'slash' : walkPhase > 0.05 ? 'walk' : 'idle';
+        const modTime = swingTimer > 0 ? Math.max(0, (0.25 - swingTimer) * 2.2) : nowSec;
+        drawModularCharacterToCanvas(ctx, unit.modularConfig, {
+          x: drawX,
+          y: drawY,
+          size,
+          pose: modPose,
+          timeSec: modTime,
+          facingLeft,
+          weapon: unit.equippedWeapon,
+          mask: unit.equippedMask,
+          weaponImg: wImg,
+          spiritImg: sImg,
+          maskImg: mImg,
+          includeEquipment: true,
+        });
+      } else if (charImg) {
         if (unitAuraColor) {
           ctx.save();
           const pulse = 0.72 + 0.28 * Math.sin(nowSec * 4 + wx * 0.03);
@@ -675,7 +711,8 @@ export function IsometricWorld({
         }
 
         // ระดับ 3 (ปลดปล่อยวิญญาณ): วาดจิตวิญญาณประจำดาบแบบจางๆ อลังการด้านหลังตัวละคร
-        const resolvedW = unit.equippedWeapon ? resolveWeaponDisplay(unit.equippedWeapon, undefined, unit) : null;
+        const effectiveUnit = arrancarInfo?.image ? { ...unit, effectiveImage: arrancarInfo.image } : unit;
+        const resolvedW = unit.equippedWeapon ? resolveWeaponDisplay(unit.equippedWeapon, undefined, effectiveUnit) : null;
         if (isStage3 && resolvedW?.spiritImage) {
           const spiritImg = getImg(resolvedW.spiritImage);
           if (spiritImg) {
@@ -715,44 +752,43 @@ export function IsometricWorld({
         ctx.drawImage(charImg, drawX, drawY, size, size);
         ctx.restore();
 
-        // หน้ากากฮอลโลว์สวมกระชับแนวสายตาบนใบหน้าจริง (ใส่ได้เฉพาะยมทูตและหัวหน้าหน่วย)
-        if (canUnitEquipMask(unit) && unit.equippedMask?.image) {
-          const maskImg = getImg(unit.equippedMask.image);
-          if (maskImg) {
-            const mPos = getMaskFacePlacement(unit);
+        // หน้ากากฮอลโลว์เนียนสมูท สวมเต็มใบหน้าจากหน้าผากถึงปลายคางและหันตามทิศทางใบหน้า
+        if (canUnitEquipMask(unit) && unit.equippedMask) {
+          const mPos = getMaskFacePlacement(unit, unit.equippedMask);
+          const maskCanvas = getPixelMaskCanvas(unit.equippedMask.image, unit.equippedMask, mPos.faceYaw);
+          if (maskCanvas) {
             ctx.save();
             ctx.imageSmoothingEnabled = true;
-            ctx.globalAlpha = 0.96;
-            ctx.shadowColor = 'rgba(10, 8, 22, 0.58)';
-            ctx.shadowBlur = 2.5;
-            ctx.shadowOffsetX = 0.8;
-            ctx.shadowOffsetY = 1.4;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.shadowColor = 'rgba(10, 6, 18, 0.55)';
+            ctx.shadowBlur = 1.5;
+            ctx.shadowOffsetY = 1;
             const mw = size * mPos.widthRatio;
             const mh = size * mPos.heightRatio;
-            const mx = drawX + size * mPos.leftRatio + mw / 2;
-            const my = drawY + size * mPos.topRatio + mh / 2;
-            ctx.translate(mx, my);
-            ctx.rotate((mPos.rotateDeg * Math.PI) / 180);
-            ctx.drawImage(maskImg, -mw / 2, -mh / 2, mw, mh);
+            const mx = drawX + size * mPos.leftRatio;
+            const my = drawY + size * mPos.topRatio;
+            ctx.drawImage(maskCanvas, mx, my, mw, mh);
             ctx.restore();
           }
         }
 
-        // ดาบฟันวิญญาณและอาวุธอารันคาร์ที่ถือ (วางตรงตามตำแหน่งอ้างอิงทุกชิ้น)
+        // ดาบฟันวิญญาณและอาวุธอารันคาร์ที่ถือ (วางตรงตามตำแหน่งมือจริงทุกตัวละคร + กำปั้นสีผิวเดียวกันกุมด้าม)
         if (unit.equippedWeapon && resolvedW && !wPose?.behindChar) {
           const w = unit.equippedWeapon;
           const wStage2 = resolvedW.stage >= 2;
           const wStage3 = resolvedW.stage >= 3;
           const wImg = getImg(resolvedW.handImage);
           if (wImg) {
-            const scaleMul = wPose?.scale ?? (wStage3 ? 1.05 : wStage2 ? 0.82 : 0.78);
+            const scaleMul = wPose?.scale ?? (wStage3 ? 0.86 : wStage2 ? 0.68 : 0.62);
             const ww = size * scaleMul;
             const wh = size * scaleMul;
-            const fistX = wPose?.fistX ?? (unit.wideBody ? 0.29 : 0.355);
-            const fistY = wPose?.fistY ?? 0.678;
-            const gxPct = wPose?.gripX ?? 0.85;
-            const gyPct = wPose?.gripY ?? 0.71;
+            const fistX = wPose?.fistX ?? (unit.wideBody ? 0.30 : 0.355);
+            const fistY = wPose?.fistY ?? 0.68;
+            const gxPct = wPose?.gripX ?? 0.76;
+            const gyPct = wPose?.gripY ?? 0.64;
+            const baseRotRad = ((wPose?.rotateDeg ?? 0) * Math.PI) / 180;
             const swingAngle = swingTimer > 0 ? Math.sin(swingTimer * 24) * 0.85 : 0;
+            const fistCol = wPose?.fistColor || '#e3b9b0';
 
             ctx.save();
             ctx.imageSmoothingEnabled = true;
@@ -766,19 +802,29 @@ export function IsometricWorld({
             const gripX = drawX + size * fistX;
             const gripY = drawY + size * fistY;
             ctx.translate(gripX, gripY);
-            ctx.rotate((wPose?.swingDir ?? -1) * swingAngle);
+            ctx.rotate(baseRotRad + (wPose?.swingDir ?? -1) * swingAngle);
             ctx.drawImage(wImg, -ww * gxPct, -wh * gyPct, ww, wh);
             ctx.restore();
 
+            // วาดกำปั้นจับทับด้ามดาบสำหรับทุกตัวละครที่ไม่ใช่โมดูลาร์
+            if (!unit.isModular) {
+              const fistR = Math.max(2.0, size * 0.036);
+              ctx.fillStyle = '#18101c';
+              ctx.fillRect(gripX - fistR * 1.1, gripY - fistR * 1.1, fistR * 2.2, fistR * 2.2);
+              ctx.fillStyle = fistCol;
+              ctx.fillRect(gripX - fistR * 0.78, gripY - fistR * 0.78, fistR * 1.56, fistR * 1.56);
+            }
+
             // มือรองกรณีดาบคู่
             if (w.dual) {
-              const rightFistX = unit.wideBody ? 0.71 : 0.645;
+              const rightFistX = wPose?.rightFistX ?? (unit.wideBody ? 0.67 : 0.625);
+              const rightFistY = wPose?.rightFistY ?? fistY;
               ctx.save();
               const rgx = drawX + size * rightFistX;
-              const rgy = drawY + size * fistY;
+              const rgy = drawY + size * rightFistY;
               ctx.translate(rgx, rgy);
               ctx.scale(-1, 1);
-              ctx.rotate(-swingAngle);
+              ctx.rotate(baseRotRad - swingAngle);
               ctx.drawImage(wImg, -ww * gxPct, -wh * gyPct, ww, wh);
               ctx.restore();
             }
@@ -1781,12 +1827,10 @@ export function IsometricWorld({
     }
     if (hit?.kind === 'building') {
       const b = hit.building;
-      if (b.action === 'heal') {
-        if ('hp' in p) p.hp = p.maxHp;
-        onLog?.('💚 พักฟื้นที่จุดพักฟื้นเมือง — พลังชีวิตเต็ม 100%!');
-      } else {
-        onOpenPanel?.(b.action);
+      if (b.action === 'heal' && 'hp' in p) {
+        p.hp = p.maxHp;
       }
+      onOpenPanel?.(b.action);
       return;
     }
 
