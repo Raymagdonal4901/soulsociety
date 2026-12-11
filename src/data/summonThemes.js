@@ -1,6 +1,7 @@
 // ธีมแอนิเมชั่นอลังการเฉพาะตัวสำหรับตัวละครระดับ SS และ UR ทุกตัว (ในธีม Bleach / Hueco Mundo / Segunda Etapa)
+import { getThaiCharacterName } from './thaiCharacterNames';
 
-export const SS_UR_SUMMON_THEMES = {
+const RAW_SS_UR_SUMMON_THEMES = {
   // === ระดับ UR (4 ตัวละคร) ===
   1: {
     id: 1,
@@ -165,6 +166,17 @@ export const SS_UR_SUMMON_THEMES = {
     weaponLabel: 'ปืนคู่เซโร่และฝูงหมาป่า • Cero Metralleta',
   },
 };
+
+export const SS_UR_SUMMON_THEMES = Object.fromEntries(
+  Object.entries(RAW_SS_UR_SUMMON_THEMES).map(([id, theme]) => [
+    id,
+    {
+      ...theme,
+      nameEn: theme.name,
+      name: getThaiCharacterName(theme.name),
+    },
+  ])
+);
 
 export function resolveSummonTheme(unit) {
   if (!unit) return null;

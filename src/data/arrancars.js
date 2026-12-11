@@ -1,12 +1,15 @@
 // ข้อมูลอารันคาร์ (Arrancar) ทั้ง 50 ตัว — แบ่งระดับ C, B, A, S, SS, UR พร้อมร่างปลดปล่อยที่ 2 (Segunda Etapa)
+import { localizeCharacter } from './thaiCharacterNames';
+import { applyRarityStatVariation, ensureUniqueRarityStatLines } from './rarityEffects';
+
 export const ARRANCAR_RARITIES = [
   {
     rarity: 'C',
     label: 'ระดับ C',
     title: 'นูเมรอส',
-    color: 'text-sky-300 border-sky-500/60',
-    badgeBg: 'bg-sky-500/20 text-sky-300 border-sky-500/50',
-    baseAtk: 18,
+    color: 'text-emerald-300 border-emerald-400/70',
+    badgeBg: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/60',
+    baseAtk: 16,
     release2Bonus: 24,
     weight: 38,
   },
@@ -14,9 +17,9 @@ export const ARRANCAR_RARITIES = [
     rarity: 'B',
     label: 'ระดับ B',
     title: 'ฟราคซิออน',
-    color: 'text-emerald-300 border-emerald-400/70',
-    badgeBg: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/60',
-    baseAtk: 30,
+    color: 'text-sky-300 border-sky-400/70',
+    badgeBg: 'bg-sky-500/20 text-sky-300 border-sky-400/60',
+    baseAtk: 28,
     release2Bonus: 36,
     weight: 26,
   },
@@ -26,7 +29,7 @@ export const ARRANCAR_RARITIES = [
     title: 'พริวารอน เอสปาด้า',
     color: 'text-purple-300 border-purple-400/70',
     badgeBg: 'bg-purple-500/20 text-purple-300 border-purple-400/60',
-    baseAtk: 46,
+    baseAtk: 48,
     release2Bonus: 54,
     weight: 18,
   },
@@ -36,7 +39,7 @@ export const ARRANCAR_RARITIES = [
     title: 'เอสปาด้าลำดับสูง',
     color: 'text-amber-300 border-amber-400/80',
     badgeBg: 'bg-amber-500/20 text-amber-300 border-amber-400/70',
-    baseAtk: 68,
+    baseAtk: 78,
     release2Bonus: 76,
     weight: 10,
   },
@@ -46,7 +49,7 @@ export const ARRANCAR_RARITIES = [
     title: 'จอมทัพเอสปาด้า',
     color: 'text-rose-300 border-rose-400/80',
     badgeBg: 'bg-rose-500/20 text-rose-300 border-rose-400/70',
-    baseAtk: 95,
+    baseAtk: 105,
     release2Bonus: 105,
     weight: 5,
   },
@@ -56,7 +59,7 @@ export const ARRANCAR_RARITIES = [
     title: 'ราชาเซกุนด้า เอตาป้า',
     color: 'text-fuchsia-300 border-fuchsia-400/90',
     badgeBg: 'bg-fuchsia-500/25 text-fuchsia-300 border-fuchsia-400/80',
-    baseAtk: 130,
+    baseAtk: 140,
     release2Bonus: 145,
     weight: 3,
   },
@@ -126,21 +129,25 @@ const RAW_ARRANCARS = [
 
 const RARITY_BY_KEY = Object.fromEntries(ARRANCAR_RARITIES.map((r) => [r.rarity, r]));
 
-export const ARRANCAR_POOL = RAW_ARRANCARS.map(([id, name, rarity, title, resurreccionName, auraColor]) => {
-  const pad = String(id).padStart(2, '0');
-  const tier = RARITY_BY_KEY[rarity] || ARRANCAR_RARITIES[0];
-  return {
-    id,
-    name,
-    rarity,
-    squad: title,
-    resurreccionName,
-    auraColor,
-    release2Bonus: tier.release2Bonus,
-    image: `/arrancars/arrancar_${pad}.png`,
-    release2Image: `/arrancars/arrancar_${pad}_r2.png`,
-  };
-});
+export const ARRANCAR_POOL = ensureUniqueRarityStatLines(
+  RAW_ARRANCARS.map(([id, name, rarity, title, resurreccionName, auraColor]) => {
+    const pad = String(id).padStart(2, '0');
+    const tier = RARITY_BY_KEY[rarity] || ARRANCAR_RARITIES[0];
+    return localizeCharacter(applyRarityStatVariation({
+      id,
+      name,
+      nameEn: name,
+      rarity,
+      baseAtk: tier.baseAtk,
+      squad: title,
+      resurreccionName,
+      auraColor,
+      release2Bonus: tier.release2Bonus,
+      image: `/arrancars/arrancar_${pad}.png`,
+      release2Image: `/arrancars/arrancar_${pad}_r2.png`,
+    }));
+  })
+);
 
 // คืนข้อมูลสไปรท์และสีออร่าตามร่างของอารันคาร์ (ร่าง 1 ปกติ / ร่าง 2 Segunda Etapa)
 export function resolveArrancarDisplay(unit, forceStage) {

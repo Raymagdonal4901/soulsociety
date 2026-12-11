@@ -1,21 +1,24 @@
 // ข้อมูลเหล่ายมทูต (Soul Reapers) ทั้ง 50 ตัว พร้อมสเตตัส DEF, SPD, CRT และระบบสกิลวิถีมาร 4 สาย
+import { localizeCharacter } from './thaiCharacterNames';
+import { applyRarityStatVariation, ensureUniqueRarityStatLines } from './rarityEffects';
+
 export const REAPER_RARITIES = [
   {
     rarity: 'C',
     label: 'ระดับ C',
     title: 'ยมทูตแนวหน้า',
-    color: 'text-sky-300 border-sky-500/60',
-    badgeBg: 'bg-sky-500/20 text-sky-300 border-sky-500/50',
-    baseAtk: 14,
+    color: 'text-emerald-300 border-emerald-400/70',
+    badgeBg: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/60',
+    baseAtk: 16,
     weight: 65,
   },
   {
     rarity: 'B',
     label: 'ระดับ B',
     title: 'นักรบลำดับสูง',
-    color: 'text-emerald-300 border-emerald-400/70',
-    badgeBg: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/60',
-    baseAtk: 26,
+    color: 'text-sky-300 border-sky-400/70',
+    badgeBg: 'bg-sky-500/20 text-sky-300 border-sky-400/60',
+    baseAtk: 28,
     weight: 35,
   },
 ];
@@ -27,7 +30,7 @@ export const KIDO_TYPES = {
   BUFF: { id: 'BUFF', label: 'สายบัฟ (เสริมพลัง)', color: 'text-cyan-400', badgeClass: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' },
 };
 
-export const REAPER_POOL = [
+const RAW_REAPER_POOL = [
   // --- กลุ่มระดับ B (20 ตัวละคร - Base ATK 26) ---
   {
     id: 3,
@@ -732,3 +735,7 @@ export const REAPER_POOL = [
     skillDesc: 'สุ่มเพิ่ม ATK หรือ SPD ให้เพื่อนร่วมทีม',
   },
 ];
+
+export const REAPER_POOL = ensureUniqueRarityStatLines(
+  RAW_REAPER_POOL.map((unit) => localizeCharacter(applyRarityStatVariation(unit)))
+);

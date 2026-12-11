@@ -1,4 +1,7 @@
 // ข้อมูลตัวละครหัวหน้าหน่วยทั้ง 15 ตัว พร้อมสเตตัส DEF, SPD, CRT และระบบสกิลวิถีมาร 4 สาย
+import { localizeCharacter } from './thaiCharacterNames';
+import { applyRarityStatVariation, ensureUniqueRarityStatLines } from './rarityEffects';
+
 export const CAPTAIN_RARITIES = [
   {
     rarity: 'A',
@@ -20,7 +23,7 @@ export const CAPTAIN_RARITIES = [
   },
 ];
 
-export const CHARACTER_POOL = [
+const RAW_CHARACTER_POOL = [
   // แถวบน: ระดับ A (10 ตัว)
   {
     id: 1,
@@ -235,3 +238,7 @@ export const CHARACTER_POOL = [
     skillDesc: 'ระเบิดสายฟ้าความเร็วแสง เพิ่ม SPD และ CRT ทั้งทีมสูงสุด',
   },
 ];
+
+export const CHARACTER_POOL = ensureUniqueRarityStatLines(
+  RAW_CHARACTER_POOL.map((unit) => localizeCharacter(applyRarityStatVariation(unit)))
+);

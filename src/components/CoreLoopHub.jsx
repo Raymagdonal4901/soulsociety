@@ -77,7 +77,7 @@ export function CoreLoopHub({
 
   const enrichedUnits = allUnits.map(enrichUnitStats);
 
-  const squadUnits = enrichedUnits.filter((u) => squadIds.includes(u.id) && !u.isStaked);
+  const squadUnits = enrichedUnits.filter((u) => squadIds.includes(u.instanceId || u.id) && !u.isStaked);
   const synergy = calculateTeamSynergy(squadUnits);
   const squadTotalPower = squadUnits.reduce((sum, u) => sum + computeEffectiveCombatPower(u, getTotalPower), 0);
   const injuredInSquad = squadUnits.filter((u) => u.injured).length;
@@ -129,7 +129,7 @@ export function CoreLoopHub({
           <div>
             <h3 className="text-sm font-black text-white flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              จัดทีมปฏิบัติการ ({squadUnits.length}/5 ตัว • แนะนำ 3–5 ตัว)
+              จัดทีมปฏิบัติการ ({squadUnits.length}/5 ตัว • เลือกได้อิสระ)
             </h3>
             <div className="text-xs mt-0.5 flex flex-wrap items-center gap-2">
               <span
@@ -190,7 +190,7 @@ export function CoreLoopHub({
                   </div>
                   <div className="text-[11px] font-bold text-white truncate mt-1 text-center">{u.name}</div>
                   <div className="text-[9px] text-center text-slate-400">
-                    {inSquad ? '✅ อยู่ในทีม' : '+ เลือกลงทีม'}
+                    {inSquad ? 'ถอดออกจากทีม' : 'เพิ่มเข้าทีม'}
                   </div>
                 </button>
               );

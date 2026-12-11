@@ -65,6 +65,12 @@ const FACTION_LABELS = {
   arrancar: { name: 'อารันคาร์', cls: 'bg-rose-500/20 text-rose-300 border-rose-400/50' },
 };
 
+const FACTION_CARD_CLASSES = {
+  reaper: 'summon-result-card--reaper',
+  captain: 'summon-result-card--captain',
+  arrancar: 'summon-result-card--arrancar',
+};
+
 /**
  * เวทีอนุภาคเรชิและกลีบซากุระ 60fps สำหรับประตูเซ็นไกมง
  */
@@ -366,10 +372,10 @@ export function SenkaimonModal({ session, onClose }) {
         {/* แถบบนแสดงการเดินทางระหว่างสองภพ */}
         <div className="relative z-30 flex items-center justify-between px-4 py-2.5 border-b-2 border-[#352a48] bg-[#120d1b]">
           <div className="flex items-center gap-2 font-pixel text-[10px] sm:text-xs flex-wrap">
-            <span className="text-sky-300 font-bold">KARAKURA</span>
+            <span className="text-sky-300 font-bold">คาราคุระ</span>
             <span className="text-rose-400 font-black">⇄</span>
             <span className={isGarganta ? 'text-fuchsia-300 font-bold' : 'text-amber-300 font-bold'}>
-              {isGarganta ? 'GARGANTA' : 'SOUL SOCIETY'}
+              {isGarganta ? 'การ์กันตา' : 'โซลโซไซตี้'}
             </span>
           </div>
 
@@ -559,7 +565,7 @@ export function SenkaimonModal({ session, onClose }) {
                         className="text-[11px] tracking-[0.28em] font-bold"
                         style={{ color: isGarganta ? activeBeamSecondary : '#fb7185' }}
                       >
-                        {isGarganta ? '黒腔 • GARGANTA' : '穿界門'}
+                        {isGarganta ? 'ประตูการ์กันตา' : 'ประตูเซ็นไกมง'}
                       </div>
                       <div className="text-xl font-black text-amber-200 mt-0.5 tracking-wide">
                         {isGarganta ? 'รอยแยกมิติ!' : 'เซ็นไกมง'}
@@ -668,7 +674,9 @@ export function SenkaimonModal({ session, onClose }) {
                   {units.map((u, idx) => {
                     const isCardOpen = Boolean(revealedIndices[idx]);
                     const vis = getRarityVisual(u.rarity);
+                    const rarityClass = String(u.rarity || 'C').toLowerCase();
                     const fac = FACTION_LABELS[u.faction] || FACTION_LABELS.reaper;
+                    const factionClass = FACTION_CARD_CLASSES[u.faction] || FACTION_CARD_CLASSES.reaper;
                     const canReplayCutin = u.rarity === 'SS' || u.rarity === 'UR';
                     const isCompactTen = units.length > 5;
 
@@ -751,15 +759,15 @@ export function SenkaimonModal({ session, onClose }) {
                     return (
                       <div
                         key={u.instanceId || `senkai_u_${u.id}_${idx}`}
-                        className={`animate-card-emerge relative rounded-[4px] border-2 text-center flex flex-col items-center ${
+                        className={`animate-card-emerge summon-result-card summon-result-card--${rarityClass} ${factionClass} rounded-[4px] border-2 text-center flex flex-col items-center ${
                           isCompactTen ? 'p-2' : 'p-3'
-                        } ${vis.cardClass}`}
+                        } ${vis.isRainbow ? 'ur-rainbow-border' : ''}`}
                       >
                         <div className="w-full flex items-center justify-between text-[10px] mb-1">
                           <span className="text-slate-400 font-pixel">
                             #{String(u.templateId ?? u.id ?? idx + 1).padStart(2, '0')}
                           </span>
-                          <span className={`px-1.5 py-0.5 rounded-[3px] border font-pixel text-[10px] font-bold ${vis.badgeClass}`}>
+                          <span className={`summon-rarity-badge rounded-[3px] border font-pixel ${vis.badgeClass}`}>
                             {u.rarity}
                           </span>
                         </div>

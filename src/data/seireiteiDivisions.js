@@ -27,7 +27,7 @@ export const SEIREITEI_DIVISIONS = [
     name: 'หน่วยที่ 2',
     shortName: 'ลอบเร้น/ภารกิจลับ',
     title: 'หน่วยลับ & ภารกิจส่งตัวละคร',
-    captain: 'ซอยฟอน (Soi Fon)',
+    captain: 'ซอยฟอน',
     group: 'green',
     iconName: 'Footprints',
     badgeText: 'ลอบเร้น / ล่าตั๋ว',

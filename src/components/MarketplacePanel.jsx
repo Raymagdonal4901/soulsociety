@@ -15,6 +15,7 @@ import {
 import { enrichMaskStats, enrichUnitStats, enrichWeaponStats } from '../data/economySchema';
 import { resolveWeaponDisplay } from '../data/weapons';
 import { getRarityVisual } from '../data/rarityEffects';
+import { getThaiCharacterName } from '../data/thaiCharacterNames';
 import { calculateMarketplaceTax, getElementMeta } from '../utils/gameEconomy';
 import { WeaponIcon, MaskIcon } from './CharacterAvatar';
 import {
@@ -178,7 +179,7 @@ function ListingThumbnail({ listing }) {
       <div className="w-12 h-12 pixel-slot flex items-center justify-center shrink-0 overflow-hidden p-0.5">
         <img
           src={listing.image}
-          alt={listing.itemName}
+          alt={getThaiCharacterName(listing.itemName)}
           referrerPolicy="no-referrer"
           onError={() => setImgError(true)}
           className="w-full h-full object-contain [image-rendering:pixelated]"
@@ -347,7 +348,7 @@ export function MarketplacePanel({
     const list = listings.filter((item) => {
       if (categoryFilter !== 'all' && item.itemType !== categoryFilter) return false;
       if (q) {
-        const hay = `${item.itemName || ''} ${item.subtitle || ''} ${item.sellerName || ''} ${item.rarity || ''}`.toLowerCase();
+        const hay = `${item.itemName || ''} ${item.payload?.nameEn || ''} ${getThaiCharacterName(item.itemName || '')} ${item.subtitle || ''} ${item.sellerName || ''} ${item.rarity || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -378,7 +379,7 @@ export function MarketplacePanel({
       if (result?.ok === false) {
         emitStatus(result.error || 'ซื้อสินค้าไม่สำเร็จ', false);
       } else {
-        emitStatus(`ซื้อ ${listing.itemName} สำเร็จ! ส่งเข้าคลังของคุณแล้ว`, true);
+        emitStatus(`ซื้อ ${getThaiCharacterName(listing.itemName)} สำเร็จ! ส่งเข้าคลังของคุณแล้ว`, true);
       }
     } catch (err) {
       emitStatus(err?.message || 'ซื้อสินค้าไม่สำเร็จ', false);
@@ -400,7 +401,7 @@ export function MarketplacePanel({
       if (result?.ok === false) {
         emitStatus(result.error || 'ตั้งขายไม่สำเร็จ', false);
       } else {
-        emitStatus(`ลงขาย ${result?.listing?.itemName || selectedSellItem.name} บนตลาดสดแล้ว`, true);
+        emitStatus(`ลงขาย ${getThaiCharacterName(result?.listing?.itemName || selectedSellItem.name)} บนตลาดสดแล้ว`, true);
         setSelectedSellKey('');
       }
     } catch (err) {
@@ -441,7 +442,7 @@ export function MarketplacePanel({
       if (result?.ok === false) {
         emitStatus(result.error || 'ถอนรายการไม่สำเร็จ', false);
       } else {
-        emitStatus(`ถอน ${listing.itemName} กลับเข้าคลังเรียบร้อยแล้ว`, true);
+        emitStatus(`ถอน ${getThaiCharacterName(listing.itemName)} กลับเข้าคลังเรียบร้อยแล้ว`, true);
       }
     } catch (err) {
       emitStatus(err?.message || 'ถอนรายการไม่สำเร็จ', false);
@@ -459,7 +460,7 @@ export function MarketplacePanel({
       if (result?.ok === false) {
         emitStatus(result.error || 'แก้ไขราคาไม่สำเร็จ', false);
       } else {
-        emitStatus(`ปรับราคา ${listing.itemName} เป็น ${nextPrice.toLocaleString()} $SOUL แล้ว`, true);
+        emitStatus(`ปรับราคา ${getThaiCharacterName(listing.itemName)} เป็น ${nextPrice.toLocaleString()} $SOUL แล้ว`, true);
         setEditingListingId(null);
       }
     } catch (err) {
@@ -564,7 +565,7 @@ export function MarketplacePanel({
           {latestTrade ? (
             <div className="flex flex-wrap items-center gap-1.5 text-slate-300 min-w-0">
               <span className="text-emerald-400 font-black shrink-0">ซื้อขายล่าสุด:</span>
-              <span className="text-white font-bold truncate max-w-[180px]">{latestTrade.itemName}</span>
+              <span className="text-white font-bold truncate max-w-[180px]">{getThaiCharacterName(latestTrade.itemName)}</span>
               <span aria-hidden="true">·</span>
               <span className="text-amber-300 font-black">{Number(latestTrade.price || 0).toLocaleString()} $SOUL</span>
               <span aria-hidden="true">·</span>
@@ -715,7 +716,7 @@ export function MarketplacePanel({
                           {item.rarity}
                         </span>
                         <h4 className="text-xs sm:text-sm font-black text-white truncate">
-                          {item.itemName}
+                          {getThaiCharacterName(item.itemName)}
                         </h4>
                       </div>
 
@@ -1015,7 +1016,7 @@ export function MarketplacePanel({
                   {sellCategory === 'unit' && (
                     <img
                       src={selectedSellItem.image}
-                      alt={selectedSellItem.name}
+                      alt={getThaiCharacterName(selectedSellItem.name)}
                       referrerPolicy="no-referrer"
                       className="w-12 h-12 object-contain [image-rendering:pixelated] shrink-0"
                     />
@@ -1029,8 +1030,8 @@ export function MarketplacePanel({
                       {sellCategory === 'weapon'
                         ? `${resolveWeaponDisplay(selectedSellItem).name} +${selectedSellItem.upgradeLv || 1}`
                         : sellCategory === 'resource'
-                          ? `${selectedSellItem.name} x${clampedResourceQty}`
-                          : selectedSellItem.name}
+                          ? `${getThaiCharacterName(selectedSellItem.name)} x${clampedResourceQty}`
+                          : getThaiCharacterName(selectedSellItem.name)}
                     </div>
                     <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
                       ระดับ {selectedSellItem.rarity} · ราคากลางแนะนำ {suggestedPrice.toLocaleString()} $SOUL
@@ -1209,7 +1210,7 @@ export function MarketplacePanel({
                     <div className="flex items-center gap-2.5">
                       <ListingThumbnail listing={item} />
                       <div className="min-w-0 flex-1">
-                        <div className="text-xs font-black text-white truncate">{item.itemName}</div>
+                        <div className="text-xs font-black text-white truncate">{getThaiCharacterName(item.itemName)}</div>
                         <div className="text-[11px] text-slate-400 tabular-nums">
                           ระดับ {item.rarity} · ตั้งเมื่อ {formatTimeAgo(item.createdAt)}
                         </div>
@@ -1302,7 +1303,7 @@ export function MarketplacePanel({
                       >
                         {tr.mode === 'instant' ? 'ขายด่วน' : 'P2P'}
                       </span>
-                      <span className="font-black text-white truncate">{tr.itemName}</span>
+                      <span className="font-black text-white truncate">{getThaiCharacterName(tr.itemName)}</span>
                     </div>
                     <div className="text-[11px] text-slate-400 truncate mt-0.5">
                       {tr.sellerName} → {tr.buyerName} · {formatTimeAgo(tr.timestamp)}

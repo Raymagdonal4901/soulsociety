@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X, Play, RotateCcw, BookOpen } from 'lucide-react';
 import { SEIREITEI_DIVISIONS } from '../data/seireiteiDivisions';
 import {
@@ -11,7 +11,10 @@ import {
 } from '../data/economySchema';
 import {
   calculateStakingBuffs,
-  getBlacksmithUpgradeRates,
+  calculateCurrentAtk,
+  getZanpakutoBaseBonusAtk,
+  getZanpakutoRefinementConfig,
+  upgradeZanpakuto,
 } from '../utils/gameEconomy';
 import { resolveWeaponDisplay } from '../data/weapons';
 import { DivisionEmblemIcon } from './DivisionEmblemIcon';
@@ -44,31 +47,66 @@ import {
   PixelHammerIcon,
   PixelPotionIcon,
   PixelScrollIcon,
-  PixelCrownIcon,
   PixelCompassIcon,
   PixelGuildIcon,
   PixelMaskIcon,
 } from './PixelIcons';
-
-function rollSuccess(rate) {
-  return Math.random() < rate;
-}
 
 const RARITY_DOT_COLOR = {
   UR: 'bg-gradient-to-tr from-rose-400 via-amber-300 to-cyan-400',
   SS: 'bg-rose-500',
   S: 'bg-amber-400',
   A: 'bg-purple-400',
-  B: 'bg-emerald-400',
-  C: 'bg-sky-400',
+  B: 'bg-sky-400',
+  C: 'bg-emerald-400',
 };
+
+function PixelSoulAnvilIcon({ className = 'w-16 h-16' }) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      shapeRendering="crispEdges"
+      role="img"
+      aria-label="ค้อนวิญญาณ"
+      className={className}
+    >
+      <rect x="25" y="4" width="14" height="5" fill="#fef08a" />
+      <rect x="21" y="9" width="22" height="6" fill="#d97706" />
+      <rect x="17" y="15" width="30" height="5" fill="#facc15" />
+      <rect x="13" y="20" width="38" height="6" fill="#7c3aed" />
+      <rect x="9" y="26" width="46" height="5" fill="#a855f7" />
+      <rect x="19" y="31" width="26" height="5" fill="#c4b5fd" />
+      <rect x="23" y="36" width="18" height="6" fill="#6d28d9" />
+      <rect x="27" y="42" width="10" height="12" fill="#4c1d95" />
+      <rect x="19" y="54" width="26" height="5" fill="#facc15" />
+      <rect x="15" y="59" width="34" height="3" fill="#d97706" />
+      <rect x="4" y="30" width="5" height="5" fill="#22d3ee" />
+      <rect x="55" y="30" width="5" height="5" fill="#22d3ee" />
+      <rect x="8" y="18" width="4" height="4" fill="#fef08a" />
+      <rect x="52" y="18" width="4" height="4" fill="#fef08a" />
+      <rect x="30" y="29" width="4" height="10" fill="#fef08a" />
+    </svg>
+  );
+}
+
+const getWeaponKey = (weapon) => weapon?.instanceId || weapon?.id || null;
+
+function getWeaponName(weapon) {
+  return resolveWeaponDisplay(weapon)?.name || weapon?.name || 'ดาบฟันวิญญาณ';
+}
 
 export function SeireiteiBuildingModal({
   initialDivisionId = 1,
   onClose,
   tokens = 650,
   setTokens,
-  resources = { soulShard: 60, reishiOre: 35, hollowCore: 6, hellTicket: 2, protectionScroll: 2 },
+  resources = {
+    soulShard: 60,
+    reishiOre: 35,
+    hollowCore: 6,
+    hellTicket: 2,
+    protectionScroll: 2,
+  },
   setResources,
   allUnits = [],
   setAllUnits,
@@ -179,8 +217,12 @@ export function SeireiteiBuildingModal({
 
   // Division 12 state (Zanpakuto Forge & Visored Mask)
   const [div12Tab, setDiv12Tab] = useState('smith');
-  const [selectedWeaponId, setSelectedWeaponId] = useState(() => weapons[0]?.id || null);
-  const [useProtScroll, setUseProtScroll] = useState(false);
+  const [selectedWeaponId, setSelectedWeaponId] = useState(
+    () => weapons[0]?.instanceId || weapons[0]?.id || null
+  );
+  const [selectedMaterialIds, setSelectedMaterialIds] = useState([]);
+  const [refinementStatus, setRefinementStatus] = useState('idle');
+  const refinementTimerRef = useRef(null);
 
   // Division 13 state (Hell Dungeon & Staking)
   const [div13Tab, setDiv13Tab] = useState('staking');
@@ -190,6 +232,13 @@ export function SeireiteiBuildingModal({
     return () => clearInterval(id);
   }, []);
 
+  useEffect(
+    () => () => {
+      if (refinementTimerRef.current) clearTimeout(refinementTimerRef.current);
+    },
+    []
+  );
+
   const showNotice = (text, ok = true) => {
     setNotice({ ok, text });
   };
@@ -198,6 +247,52 @@ export function SeireiteiBuildingModal({
   const enrichedWeapons = weapons.map(enrichWeaponStats);
   const enrichedMasks = masks.map(enrichMaskStats);
   const stakingBuffs = calculateStakingBuffs(enrichedUnits, enrichedWeapons);
+  const selectedTargetWeapon = enrichedWeapons.find(
+    (weapon) => getWeaponKey(weapon) === selectedWeaponId
+  ) || null;
+  const materialCandidates = selectedTargetWeapon
+    ? enrichedWeapons.filter(
+        (weapon) =>
+          getWeaponKey(weapon) !== selectedWeaponId &&
+          String(weapon.templateId ?? weapon.id) ===
+            String(selectedTargetWeapon.templateId ?? selectedTargetWeapon.id) &&
+          !weapon.equippedTo
+      )
+    : [];
+  const refinementConfig = selectedTargetWeapon
+    ? getZanpakutoRefinementConfig(selectedTargetWeapon.upgradeLv)
+    : null;
+  const targetZanpakuto = selectedTargetWeapon
+    ? {
+        id: getWeaponKey(selectedTargetWeapon),
+        templateId: String(selectedTargetWeapon.templateId ?? selectedTargetWeapon.id),
+        name: getWeaponName(selectedTargetWeapon),
+        baseAtk: getZanpakutoBaseBonusAtk(selectedTargetWeapon),
+        level: Math.max(0, Math.floor(Number(selectedTargetWeapon.upgradeLv) || 0)),
+        pityBonus: Math.min(
+          100,
+          Math.max(0, Number(selectedTargetWeapon.refinementPity) || 0)
+        ),
+        isEquipped: Boolean(selectedTargetWeapon.equippedTo),
+      }
+    : null;
+  const targetCurrentBonusAtk = targetZanpakuto
+    ? calculateCurrentAtk(targetZanpakuto)
+    : 0;
+  const targetAfterBonusAtk = targetZanpakuto
+    ? calculateCurrentAtk({ ...targetZanpakuto, level: targetZanpakuto.level + 1 })
+    : targetCurrentBonusAtk;
+  const targetPityPct = selectedTargetWeapon
+    ? Math.min(100, Math.max(0, Number(selectedTargetWeapon.refinementPity) || 0))
+    : 0;
+  const totalSuccessRate = refinementConfig
+    ? Math.min(100, Math.round((refinementConfig.baseRate * 100) + targetPityPct))
+    : 0;
+  const selectedMaterials = selectedMaterialIds
+    .map((id) => materialCandidates.find((weapon) => getWeaponKey(weapon) === id))
+    .filter(Boolean);
+  const materialTotal = selectedMaterials.length;
+  const requiredMaterialCount = refinementConfig?.duplicateSwords || 0;
 
   const currentDiv = SEIREITEI_DIVISIONS.find((d) => d.id === activeDivId) || SEIREITEI_DIVISIONS[0];
 
@@ -464,37 +559,97 @@ export function SeireiteiBuildingModal({
   };
 
   // --- Division 12 Handlers ---
+  const handleSelectTargetWeapon = (weaponKey) => {
+    setSelectedWeaponId(weaponKey);
+    setSelectedMaterialIds([]);
+    setRefinementStatus('idle');
+  };
+
+  const handleToggleMaterialWeapon = (weaponKey) => {
+    if (!refinementConfig) return;
+    setSelectedMaterialIds((currentIds) => {
+      if (currentIds.includes(weaponKey)) {
+        return currentIds.filter((id) => id !== weaponKey);
+      }
+      if (currentIds.length >= requiredMaterialCount) return currentIds;
+      return [...currentIds, weaponKey];
+    });
+  };
+
   const handleUpgradeSword = () => {
-    const sword = enrichedWeapons.find((w) => w.id === selectedWeaponId);
-    if (!sword) return;
-    const rateInfo = getBlacksmithUpgradeRates(sword.upgradeLv);
-    if (tokens < rateInfo.costSoul || (resources.reishiOre || 0) < rateInfo.costOre) {
-      showNotice(`ต้องการ ${rateInfo.costSoul} $SOUL และ ${rateInfo.costOre} แร่`, false);
+    const sword = selectedTargetWeapon;
+    if (!targetZanpakuto || !refinementConfig || refinementStatus === 'rolling') return;
+    if (materialTotal !== requiredMaterialCount) {
+      showNotice(`ต้องใช้ดาบ "${getWeaponName(sword)}" ที่ยังไม่สวมใส่อีก ${requiredMaterialCount} เล่ม`, false);
       return;
     }
 
-    setTokens((t) => t - rateInfo.costSoul);
-    setResources((r) => ({ ...r, reishiOre: Math.max(0, (r.reishiOre || 0) - rateInfo.costOre) }));
-
-    const success = rollSuccess(rateInfo.successRate);
-    if (success) {
-      setWeapons((prev) =>
-        prev.map((w) =>
-          w.id === sword.id ? { ...w, upgradeLv: w.upgradeLv + 1, bonusAtk: w.bonusAtk + 8 } : w
-        )
-      );
-      showNotice(`ตีบวกสำเร็จ: ${resolveWeaponDisplay(sword).name} +${sword.upgradeLv + 1}`, true);
-    } else if (useProtScroll && (resources.protectionScroll || 0) > 0) {
-      setResources((r) => ({ ...r, protectionScroll: r.protectionScroll - 1 }));
-      showNotice('ล้มเหลว (ยันต์กันแตกป้องกันไว้ได้)', false);
-    } else {
-      setWeapons((prev) =>
-        prev.map((w) =>
-          w.id === sword.id ? { ...w, upgradeLv: Math.max(0, w.upgradeLv - 1) } : w
-        )
-      );
-      showNotice('ตีบวกล้มเหลว (-1 ระดับ)', false);
+    const targetKey = getWeaponKey(sword);
+    const materialZanpakutos = selectedMaterials.map((weapon) => ({
+      id: getWeaponKey(weapon),
+      templateId: String(weapon.templateId ?? weapon.id),
+      name: getWeaponName(weapon),
+      baseAtk: getZanpakutoBaseBonusAtk(weapon),
+      level: Math.max(0, Math.floor(Number(weapon.upgradeLv) || 0)),
+      pityBonus: Math.min(100, Math.max(0, Number(weapon.refinementPity) || 0)),
+      isEquipped: Boolean(weapon.equippedTo),
+    }));
+    const result = upgradeZanpakuto(targetZanpakuto, materialZanpakutos, tokens);
+    if (!result.success) {
+      showNotice(result.error, false);
+      return;
     }
+
+    setTokens(result.remainingSoul);
+    setRefinementStatus('rolling');
+    setNotice(null);
+
+    if (refinementTimerRef.current) clearTimeout(refinementTimerRef.current);
+    refinementTimerRef.current = setTimeout(() => {
+      const success = result.isUpgradeSuccess;
+      const materialKeySet = new Set(result.consumedMaterialIds);
+      setWeapons((currentWeapons) =>
+        currentWeapons
+          .filter((weapon) => !materialKeySet.has(getWeaponKey(weapon)))
+          .map((weapon) =>
+            getWeaponKey(weapon) === targetKey
+              ? {
+                  ...weapon,
+                  upgradeLv: result.updatedSword.level,
+                  bonusAtk: result.newAtk,
+                  baseBonusAtk: result.updatedSword.baseAtk,
+                  refinementPity: success
+                    ? 0
+                    : result.updatedSword.pityBonus,
+                  glowAuraUnlocked:
+                    success && result.updatedSword.level >= 3
+                      ? true
+                      : weapon.glowAuraUnlocked,
+                  passiveUnlocked:
+                    success && result.updatedSword.level >= 5
+                      ? true
+                      : weapon.passiveUnlocked,
+                }
+              : weapon
+          )
+      );
+
+      setRefinementStatus(success ? 'success' : 'failure');
+      setSelectedMaterialIds([]);
+      showNotice(
+        success
+          ? `ตีบวกสำเร็จ: ${getWeaponName(sword)} +${result.updatedSword.level}${
+              result.unlockedFeature ? ` · ${result.unlockedFeature}` : ''
+            }`
+          : `ตีบวกล้มเหลว · Pity +10% (${result.updatedSword.pityBonus}%)`,
+        success
+      );
+
+      refinementTimerRef.current = setTimeout(
+        () => setRefinementStatus('idle'),
+        1600
+      );
+    }, 900);
   };
 
   const pitySSPct = Math.min(
@@ -660,9 +815,9 @@ export function SeireiteiBuildingModal({
                           className="pixel-btn p-3 flex flex-col items-center justify-center gap-1.5 cursor-pointer text-amber-200"
                         >
                           <PixelToriiIcon className="w-7 h-7" />
-                          <span className="font-pixel text-sm font-bold">x1</span>
-                          <span className="flex items-center gap-1 text-xs font-pixel text-amber-300 tabular-nums">
-                            <PixelCoinIcon className="w-3.5 h-3.5" /> 40
+                          <span className="font-pixel text-base sm:text-lg font-bold">x1</span>
+                          <span className="flex items-center gap-1 text-sm font-pixel text-amber-300 tabular-nums">
+                            <PixelCoinIcon className="w-4 h-4" /> 40
                           </span>
                         </button>
 
@@ -671,10 +826,10 @@ export function SeireiteiBuildingModal({
                           onClick={() => handleDiv1Summon(5)}
                           className="pixel-btn-gold p-3 flex flex-col items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          <PixelButterflyIcon className="w-7 h-7" />
-                          <span className="font-pixel text-sm font-bold">x5</span>
-                          <span className="flex items-center gap-1 text-xs font-pixel tabular-nums">
-                            <PixelCoinIcon className="w-3.5 h-3.5" /> 200
+                          <PixelToriiIcon className="w-7 h-7" />
+                          <span className="font-pixel text-base sm:text-lg font-bold">x5</span>
+                          <span className="flex items-center gap-1 text-sm font-pixel tabular-nums">
+                            <PixelCoinIcon className="w-4 h-4" /> 200
                           </span>
                         </button>
 
@@ -683,17 +838,17 @@ export function SeireiteiBuildingModal({
                           onClick={() => handleDiv1Summon(10)}
                           className="pixel-btn-crimson p-3 flex flex-col items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          <PixelCrownIcon className="w-7 h-7" />
-                          <span className="font-pixel text-sm font-bold">x10</span>
-                          <span className="flex items-center gap-1 text-xs font-pixel text-amber-200 tabular-nums">
-                            <PixelCoinIcon className="w-3.5 h-3.5" /> 400
+                          <PixelToriiIcon className="w-7 h-7" />
+                          <span className="font-pixel text-base sm:text-lg font-bold">x10</span>
+                          <span className="flex items-center gap-1 text-sm font-pixel text-amber-200 tabular-nums">
+                            <PixelCoinIcon className="w-4 h-4" /> 400
                           </span>
                         </button>
                       </div>
 
                       {/* Pity Meters & Clean Unboxed Rate Strip */}
                       <div className="pt-3 border-t-2 border-[#2a213b] space-y-2.5">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px] font-pixel tabular-nums">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm font-bold tabular-nums">
                           <div className="space-y-1">
                             <div className="flex justify-between text-rose-300">
                               <span>SS+ PITY</span>
@@ -726,11 +881,11 @@ export function SeireiteiBuildingModal({
                         </div>
 
                         {/* Flat square-dot drop rate legend (zero capsules) */}
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-pixel text-slate-300 tabular-nums">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-200 tabular-nums">
                           {[...UNIFIED_SUMMON_TIERS].reverse().map((tier) => (
                             <span key={tier.rarity} className="inline-flex items-center gap-1">
                               <span
-                                className={`inline-block w-2 h-2 ${
+                                className={`inline-block w-2.5 h-2.5 ${
                                   RARITY_DOT_COLOR[tier.rarity] || 'bg-slate-400'
                                 }`}
                               />
@@ -1490,52 +1645,285 @@ export function SeireiteiBuildingModal({
 
                 {div12Tab === 'smith' && (
                   <div className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="text-slate-300 font-bold">เลือกดาบฟันวิญญาณ</span>
-                      <label className="flex items-center gap-1.5 text-purple-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={useProtScroll}
-                          onChange={(e) => setUseProtScroll(e.target.checked)}
-                        />
-                        <span>ยันต์กันแตก ({resources.protectionScroll || 0})</span>
-                      </label>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[220px] overflow-y-auto">
-                      {enrichedWeapons.map((w, idx) => {
-                        const isSel = selectedWeaponId === w.id;
-                        return (
-                          <button
-                            key={w.instanceId || `weap_${w.id}_${idx}`}
-                            type="button"
-                            onClick={() => setSelectedWeaponId(w.id)}
-                            className={`p-2.5 text-left flex items-center gap-3 cursor-pointer ${
-                              isSel ? 'pixel-slot-active' : 'pixel-slot'
+                    <div
+                      className={`zanpakuto-forge-panel relative overflow-hidden rounded-[4px] border-2 bg-[#141024] p-3 sm:p-4 shadow-[0_0_28px_rgba(124,58,237,0.28)] transition ${
+                        refinementStatus === 'success'
+                          ? 'border-emerald-300 shadow-[0_0_30px_rgba(16,185,129,0.55)]'
+                          : refinementStatus === 'failure'
+                            ? 'border-rose-400 shadow-[0_0_30px_rgba(244,63,94,0.48)]'
+                            : 'border-amber-400'
+                      }`}
+                    >
+                      <div className="zanpakuto-filigree-corner zanpakuto-filigree-tl" />
+                      <div className="zanpakuto-filigree-corner zanpakuto-filigree-tr" />
+                      <div className="zanpakuto-filigree-corner zanpakuto-filigree-bl" />
+                      <div className="zanpakuto-filigree-corner zanpakuto-filigree-br" />
+                      <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_50%_0%,rgba(124,58,237,0.22),transparent_48%)]" />
+                      {refinementStatus !== 'idle' && (
+                        <div
+                          className={`absolute inset-0 z-20 flex items-center justify-center pointer-events-none ${
+                            refinementStatus === 'rolling'
+                              ? 'bg-purple-950/55'
+                              : refinementStatus === 'success'
+                                ? 'bg-emerald-950/45'
+                                : 'bg-rose-950/45'
+                          }`}
+                        >
+                          <div
+                            className={`flex flex-col items-center gap-2 font-pixel font-black ${
+                              refinementStatus === 'rolling'
+                                ? 'text-amber-200 animate-pulse'
+                                : refinementStatus === 'success'
+                                  ? 'text-emerald-200'
+                                  : 'text-rose-200'
                             }`}
                           >
-                            <WeaponIcon weapon={w} sizeClass="w-10 h-10" />
-                            <div className="min-w-0">
-                              <div className="text-xs font-black text-white truncate">
-                                {resolveWeaponDisplay(w).name}
+                            <PixelHammerIcon
+                              className={`w-12 h-12 ${
+                                refinementStatus === 'rolling' ? 'animate-spin' : ''
+                              }`}
+                            />
+                            <span className="text-sm">
+                              {refinementStatus === 'rolling'
+                                ? 'กำลังหลอมรวมวิญญาณ'
+                                : refinementStatus === 'success'
+                                  ? 'ตีบวกสำเร็จ!'
+                                  : 'ล้มเหลว · ดาบหลักปลอดภัย'}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="relative z-10 flex items-center justify-between border-b-2 border-amber-400/45 pb-2.5">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-lg font-black text-amber-200">魂</span>
+                            <span className="text-sm font-black tracking-[0.12em] text-amber-200">
+                              ZANPAKUTO REFINEMENT
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-purple-300">ตีบวกดาบฟันวิญญาณ +0 ถึง +5</div>
+                        </div>
+                        <div className="flex items-center gap-1.5 text-xs font-black text-amber-200">
+                          <PixelCoinIcon className="w-4 h-4" />
+                          <span>{tokens.toLocaleString()} $SOUL</span>
+                        </div>
+                      </div>
+
+                      <div className="relative z-10 grid grid-cols-1 lg:grid-cols-2 gap-3 mt-3">
+                        <div className="zanpakuto-target-slot pixel-slot p-3 space-y-3">
+                          <div className="text-xs font-black text-amber-300">ดาบหลัก (Target Sword)</div>
+                          {selectedTargetWeapon ? (
+                            <>
+                              <div className="flex items-center gap-3">
+                                <div className="w-20 h-20 flex items-center justify-center pixel-slot-active">
+                                  <WeaponIcon weapon={selectedTargetWeapon} sizeClass="w-16 h-16" />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-sm font-black text-white truncate">
+                                    {getWeaponName(selectedTargetWeapon)}
+                                  </div>
+                                  <div className="text-[11px] font-pixel text-amber-300 mt-1">
+                                    ระดับ +{selectedTargetWeapon.upgradeLv || 0}
+                                  </div>
+                                  <div className="text-[10px] text-purple-300">
+                                    Pity ถาวร {targetPityPct}%
+                                  </div>
+                                </div>
                               </div>
-                              <div className="text-[10px] font-pixel text-amber-300">
-                                +{w.upgradeLv} · +{w.bonusAtk} ATK
+                              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-center">
+                                <div className="pixel-slot p-2">
+                                  <div className="text-[9px] text-slate-400">BEFORE</div>
+                                  <div className="text-sm font-black text-rose-300">
+                                    +{targetCurrentBonusAtk} ATK
+                                  </div>
+                                </div>
+                                <span className="text-amber-300 font-black">→</span>
+                                <div className="pixel-slot-active p-2">
+                                  <div className="text-[9px] text-amber-300">AFTER</div>
+                                  <div className="text-sm font-black text-emerald-300">
+                                    +{targetAfterBonusAtk} ATK
+                                  </div>
+                                </div>
                               </div>
+                              {refinementConfig?.unlockAura && (
+                                <div className="rounded border border-cyan-400/50 bg-cyan-950/35 px-2 py-1.5 text-[10px] font-bold text-cyan-200">
+                                  ปลดล็อกออร่าดาบเรืองแสงที่ +3
+                                </div>
+                              )}
+                              {refinementConfig?.unlockPassive && (
+                                <div className="rounded border border-fuchsia-400/50 bg-fuchsia-950/35 px-2 py-1.5 text-[10px] font-bold text-fuchsia-200">
+                                  ปลดล็อกสกิลติดตัวดาบ (Passive) ที่ +5
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <div className="text-xs text-slate-400 py-8 text-center">
+                              เลือกดาบหลักจากรายการด้านล่าง
                             </div>
-                          </button>
-                        );
-                      })}
+                          )}
+                        </div>
+
+                        <div className="zanpakuto-material-slot pixel-slot p-3 space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-black text-purple-300">
+                              ดาบวัตถุดิบ (Material Slots)
+                            </span>
+                            <span className="font-pixel text-[10px] text-amber-300">
+                              {materialTotal}/{requiredMaterialCount || 0} ชิ้น
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            {Array.from({ length: requiredMaterialCount || 0 }, (_, index) => {
+                              const material = selectedMaterials[index] || null;
+                              return (
+                                <button
+                                  key={`material-slot-${index}`}
+                                  type="button"
+                                  disabled={!material}
+                                  onClick={() => {
+                                    if (material) {
+                                      setSelectedMaterialIds((ids) =>
+                                        ids.filter((id) => id !== getWeaponKey(material))
+                                      );
+                                    }
+                                  }}
+                                  className={`min-h-[70px] p-2 flex items-center justify-center gap-2 border-2 ${
+                                    material
+                                      ? 'border-amber-400/70 bg-purple-950/55 cursor-pointer'
+                                      : 'border-slate-700 bg-slate-950/60 opacity-55 cursor-not-allowed'
+                                  }`}
+                                >
+                                  {material ? (
+                                    <>
+                                      <WeaponIcon weapon={material} sizeClass="w-10 h-10" />
+                                      <span className="text-[10px] font-bold text-white truncate">
+                                        {getWeaponName(material)}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <span className="text-2xl text-slate-600">＋</span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="max-h-[120px] overflow-y-auto space-y-1.5">
+                            {materialCandidates.map((weapon) => {
+                              const key = getWeaponKey(weapon);
+                              const isSelected = selectedMaterialIds.includes(key);
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  onClick={() => handleToggleMaterialWeapon(key)}
+                                  className={`w-full p-2 flex items-center gap-2 text-left ${
+                                    isSelected ? 'pixel-slot-active' : 'pixel-slot hover:border-amber-400/70'
+                                  }`}
+                                >
+                                  <WeaponIcon weapon={weapon} sizeClass="w-8 h-8" />
+                                  <span className="text-[10px] font-bold text-white flex-1 truncate">
+                                    {getWeaponName(weapon)}
+                                  </span>
+                                  <span className="text-[9px] text-amber-300">
+                                    {isSelected ? 'เลือกแล้ว' : 'เลือก'}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                            {materialCandidates.length === 0 && (
+                              <div className="text-[10px] text-slate-400 text-center py-2">
+                                ไม่มีดาบชื่อเดียวกันในคลัง
+                              </div>
+                            )}
+                          </div>
+
+                        </div>
+
+                        <div className="hidden lg:flex absolute left-1/2 top-[54%] z-30 -translate-x-1/2 -translate-y-1/2 flex-col items-center pointer-events-none">
+                          <div className="zanpakuto-anvil-aura flex h-20 w-20 items-center justify-center rounded-full border-2 border-amber-300/80 bg-[#12091f]/95 shadow-[0_0_26px_rgba(168,85,247,0.75)]">
+                            <PixelSoulAnvilIcon className="w-14 h-14 drop-shadow-[0_0_10px_rgba(34,211,238,0.85)]" />
+                          </div>
+                          <span className="mt-1 rounded border border-purple-300/50 bg-[#090713]/90 px-2 py-0.5 font-pixel text-[9px] font-black text-cyan-200">
+                            SOUL ANVIL
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="relative z-10 mt-3 pixel-slot p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-bold text-emerald-200">SUCCESS RATE</span>
+                          <span className="font-pixel text-amber-200">
+                            {totalSuccessRate}% · Base {refinementConfig ? Math.round(refinementConfig.baseRate * 100) : 0}% +
+                            Pity {targetPityPct}%
+                          </span>
+                        </div>
+                        <div className="h-3 overflow-hidden border-2 border-purple-300/45 bg-slate-950 p-[2px]">
+                          <div
+                            className="h-full bg-gradient-to-r from-emerald-500 via-green-300 to-amber-300 shadow-[0_0_12px_rgba(16,185,129,0.75)] transition-[width]"
+                            style={{ width: `${totalSuccessRate}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[10px]">
+                          <span className="text-slate-300">
+                            Pity ทุกครั้งที่พลาด +10% · รีเซ็ตเมื่อตีติด
+                          </span>
+                          <span className="zanpakuto-cost-badge inline-flex items-center gap-1.5 border border-amber-300/80 bg-amber-950/85 px-2 py-1 font-pixel font-black text-amber-200">
+                            <PixelCoinIcon className="w-3.5 h-3.5" />
+                            {refinementConfig?.costSoul || 0} $SOUL
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={
+                          !selectedTargetWeapon ||
+                          !refinementConfig ||
+                          materialTotal !== requiredMaterialCount ||
+                          refinementStatus === 'rolling'
+                        }
+                        onClick={handleUpgradeSword}
+                        className="relative z-10 pixel-btn-gold w-full mt-3 py-3 text-sm font-black flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <PixelHammerIcon className="w-5 h-5" />
+                        <span>หลอมรวมวิญญาณ</span>
+                      </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handleUpgradeSword}
-                      className="pixel-btn-gold w-full py-2.5 text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <PixelHammerIcon className="w-4 h-4" />
-                      <span>ตีบวกดาบฟันวิญญาณ</span>
-                    </button>
+                    <div className="pixel-slot p-2.5">
+                      <div className="text-[10px] font-bold text-purple-300 mb-2">
+                        เลือกดาบหลัก
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[150px] overflow-y-auto">
+                        {enrichedWeapons.map((weapon, idx) => {
+                          const weaponKey = getWeaponKey(weapon);
+                          const isSelected = selectedWeaponId === weaponKey;
+                          return (
+                            <button
+                              key={weaponKey || `weap_${weapon.id}_${idx}`}
+                              type="button"
+                              onClick={() => handleSelectTargetWeapon(weaponKey)}
+                              className={`p-2 text-left flex items-center gap-2 cursor-pointer ${
+                                isSelected ? 'pixel-slot-active' : 'pixel-slot'
+                              }`}
+                            >
+                              <WeaponIcon weapon={weapon} sizeClass="w-9 h-9" />
+                              <div className="min-w-0">
+                                <div className="text-[11px] font-black text-white truncate">
+                                  {getWeaponName(weapon)}
+                                </div>
+                                <div className="text-[9px] font-pixel text-amber-300">
+                                  +{weapon.upgradeLv || 0} · +{weapon.bonusAtk || 0} ATK
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 )}
 

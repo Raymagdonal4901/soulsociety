@@ -11,10 +11,20 @@ import { CHARACTER_POOL } from './data/characters';
 import { ARRANCAR_POOL } from './data/arrancars';
 import { WEAPON_POOL, resolveWeaponDisplay } from './data/weapons';
 import { MASK_POOL } from './data/masks';
-import { rollUnifiedSummonBatch } from './data/rarityEffects';
+import { applyRarityStatFloors, rollUnifiedSummonBatch } from './data/rarityEffects';
+import { getThaiCharacterName, localizeCharacter } from './data/thaiCharacterNames';
 import { calculateTeamSynergy, computeEffectiveCombatPower, getElementMeta } from './utils/gameEconomy';
 import { initCombatSession } from './utils/turnBasedEngine';
+import { getEnergyRarities, getOrCreateEnergyPlayerId, postEnergyRequest } from './utils/energy';
 import { useRealtimeMarket } from './hooks/useRealtimeMarket';
+
+const MASK_LOADOUT_STORAGE_KEY = 'soul-reaper-sol.mask-loadouts.v1';
+
+function stampEnergySnapshot(snapshot) {
+  return snapshot
+    ? { ...snapshot, receivedAtPerformance: performance.now() }
+    : null;
+}
 
 export default function App() {
   const [tokens, setTokens] = useState(650);
@@ -25,82 +35,86 @@ export default function App() {
     hollowCore: 8,
     hellTicket: 3,
     protectionScroll: 3,
+    hollowMaskFragments: 0,
   });
-
-  // Initial roster (ใส่ยมทูตครบ 50 ตัวละครเพื่อเทสสวมหน้ากากประจำตัวของทุกคนได้ทันที)
-  const [allUnits, setAllUnits] = useState(() => {
-    const reapers = REAPER_POOL.map((r) => ({
-      ...r,
-      faction: 'reaper',
-      templateId: r.id,
-      instanceId: `u_reaper_${r.id}`,
-      level: 1,
-      exp: 0,
-      equippedWeaponId: null,
-      equippedMaskId: null,
-      equippedWeapon: null,
-      equippedMask: null,
-      isStaked: false,
-      injured: false,
-      kidoLevel: 1,
-    }));
-    const captain = {
-      ...CHARACTER_POOL[0],
-      faction: 'captain',
-      templateId: CHARACTER_POOL[0].id,
-      instanceId: 'u_init_captain_1',
-      level: 1,
-      exp: 0,
-      equippedWeaponId: null,
-      equippedMaskId: null,
-      equippedWeapon: null,
-      equippedMask: null,
-      isStaked: false,
-      injured: false,
-      kidoLevel: 1,
-    };
-    const arrancar = {
-      ...ARRANCAR_POOL[0],
-      faction: 'arrancar',
-      templateId: ARRANCAR_POOL[0].id,
-      instanceId: 'u_init_arrancar_1',
-      level: 1,
-      exp: 0,
-      equippedWeaponId: null,
-      equippedMaskId: null,
-      equippedWeapon: null,
-      equippedMask: null,
-      isStaked: false,
-      injured: false,
-      kidoLevel: 1,
-    };
-    // จัดให้ Hitsugaya Kori (reaper #3) สวมหน้ากากประจำตัว #3 ไว้เป็นตัวอย่างตอนเข้าเกม
-    const koriMask = MASK_POOL.find((m) => m.id === 3);
-    reapers[0] = {
-      ...reapers[0],
-      equippedMaskId: 'm_init_3',
-      equippedMask: koriMask || null,
-    };
-    return [reapers[0], reapers[1], captain, arrancar, reapers[2], ...reapers.slice(3)];
-  });
+  const [allUnits, setAllUnits] = useState([]);
+  const [energyPlayerId] = useState(() => getOrCreateEnergyPlayerId());
+  const [energyState, setEnergyState] = useState(null);
+  const [energyError, setEnergyError] = useState(null);
+  const [energyActionLoading, setEnergyActionLoading] = useState(false);
+  const energyRarityKey = getEnergyRarities(allUnits).sort().join(',');
 
   const [weapons, setWeapons] = useState([
     { ...WEAPON_POOL[0], instanceId: 'w_1', level: 1, upgradeLv: 1, bonusAtk: 24, rarity: 'B', equippedTo: null },
     { ...WEAPON_POOL[1], instanceId: 'w_2', level: 1, upgradeLv: 2, bonusAtk: 45, rarity: 'A', equippedTo: null },
   ]);
 
-  // เพิ่มครบทั้ง 50 หน้ากากเข้าไปในคลังเพื่อใช้เทสระบบสวมใส่หน้ากากประจำตัว
-  const [masks, setMasks] = useState(() =>
-    MASK_POOL.map((m, idx) => ({
-      ...m,
-      instanceId: `m_init_${m.id || idx + 1}`,
-      level: 1,
-      durability: 100,
-      equippedTo: m.id === 3 ? 'u_reaper_3' : null,
-    }))
-  );
+  // โหลดหน้ากากเฉพาะเจ้าของสำหรับยมทูตและหัวหน้าหน่วยทั้งหมด
+  const [masks, setMasks] = useState(() => {
+    const equippedMaskOwners = new Map(
+      allUnits
+        .filter((unit) => unit.equippedMaskId)
+        .map((unit) => [String(unit.equippedMaskId), String(unit.instanceId || unit.id)])
+    );
+    return MASK_POOL.map((m, idx) => {
+      const instanceId = `m_init_${m.id || idx + 1}`;
+      return {
+        ...m,
+        instanceId,
+        level: 1,
+        durability: 100,
+        equippedTo: equippedMaskOwners.get(instanceId) || null,
+      };
+    });
+  });
 
-  const [squadIds, setSquadIds] = useState(() => allUnits.slice(0, 5).map(u => u.instanceId));
+  useEffect(() => {
+    if (typeof window === 'undefined' || allUnits.length === 0) return;
+    const loadouts = Object.fromEntries(
+      allUnits.map((unit) => {
+        const unitId = String(unit.instanceId || unit.id);
+        const maskId = unit.equippedMaskId ?? unit.equippedMask?.instanceId ?? unit.equippedMask?.id ?? null;
+        return [unitId, maskId === null ? null : String(maskId)];
+      })
+    );
+    try {
+      window.localStorage.setItem(MASK_LOADOUT_STORAGE_KEY, JSON.stringify(loadouts));
+    } catch (error) {
+      console.error('Unable to save mask loadouts.', error);
+    }
+  }, [allUnits]);
+
+  const [squadIds, setSquadIds] = useState(() =>
+    allUnits.slice(0, 5).map((unit) => unit.instanceId || unit.id)
+  );
+  const [squadSlotIds, setSquadSlotIds] = useState(() => [
+    ...squadIds.slice(0, 5),
+    ...Array(Math.max(0, 5 - squadIds.length)).fill(null),
+  ]);
+  const updateSquadIds = (nextIdsOrUpdater) => {
+    const nextIds = typeof nextIdsOrUpdater === 'function'
+      ? nextIdsOrUpdater(squadIds)
+      : nextIdsOrUpdater;
+    const availableIds = [...new Set(
+      nextIds.filter((id) =>
+        allUnits.some((unit) => (unit.instanceId || unit.id) === id && !unit.isStaked)
+      )
+    )].slice(0, 5);
+
+    setSquadIds(nextIds);
+    setSquadSlotIds((currentSlots) => {
+      const nextSlots = Array.from({ length: 5 }, (_, index) => {
+        const id = currentSlots[index];
+        return availableIds.includes(id) ? id : null;
+      });
+      availableIds.forEach((id) => {
+        if (nextSlots.includes(id)) return;
+        const emptyIndex = nextSlots.indexOf(null);
+        if (emptyIndex !== -1) nextSlots[emptyIndex] = id;
+      });
+      return nextSlots;
+    });
+  };
   const [currentView, setCurrentView] = useState('hub'); // 'hub', 'combat', 'gacha', 'patrol'
   
   // Patrol state
@@ -132,6 +146,7 @@ export default function App() {
   const [senkaimonSession, setSenkaimonSession] = useState(null);
   const [codexInitialTab, setCodexInitialTab] = useState(null);
   const [marketToast, setMarketToast] = useState(null);
+  const [combatNotice, setCombatNotice] = useState(null);
 
   const handleReceiveMarketPayout = useCallback((amount) => {
     if (!amount || amount <= 0) return;
@@ -150,11 +165,109 @@ export default function App() {
     onSyncBurnedTotal: handleSyncBurnedTotal,
   });
 
+  const refreshEnergyState = useCallback(async () => {
+    try {
+      const result = await postEnergyRequest('/api/energy/state', {
+        playerId: energyPlayerId,
+        unitRarities: energyRarityKey ? energyRarityKey.split(',') : [],
+      });
+      setEnergyState(stampEnergySnapshot(result.state));
+      setEnergyError(null);
+      return true;
+    } catch (error) {
+      if (error.energyState) setEnergyState(stampEnergySnapshot(error.energyState));
+      setEnergyError(error.message);
+      return false;
+    }
+  }, [energyPlayerId, energyRarityKey]);
+
+  useEffect(() => {
+    const loadInitialState = () => {
+      void refreshEnergyState();
+    };
+    const timer = setTimeout(loadInitialState, 0);
+    const refreshTimer = setInterval(refreshEnergyState, 30000);
+    return () => {
+      clearTimeout(timer);
+      clearInterval(refreshTimer);
+    };
+  }, [refreshEnergyState]);
+
+  const handleEnergyRefill = async () => {
+    if (energyActionLoading || !energyState?.nextRefillCost) return false;
+    const expectedCost = energyState.nextRefillCost;
+    if (tokens < expectedCost) {
+      setEnergyError('มี $SOUL ไม่เพียงพอสำหรับเติมพลังงาน');
+      return false;
+    }
+
+    setEnergyActionLoading(true);
+    setEnergyError(null);
+    try {
+      const result = await postEnergyRequest('/api/energy/refill', {
+        playerId: energyPlayerId,
+        unitRarities: energyRarityKey ? energyRarityKey.split(',') : [],
+        soulBalance: tokens,
+      });
+      setTokens((current) => current - result.chargedSoul);
+      setEnergyState(stampEnergySnapshot(result.state));
+      setEnergyError(null);
+      setCombatNotice(`เติมพลังงาน +5 สำเร็จ ใช้ ${result.chargedSoul} $SOUL`);
+      return true;
+    } catch (error) {
+      if (error.energyState) setEnergyState(stampEnergySnapshot(error.energyState));
+      setEnergyError(error.message);
+      return false;
+    } finally {
+      setEnergyActionLoading(false);
+    }
+  };
+
+  const enterEnergyBattle = async (zoneStage, subStage, dailyBossBounty = false) => {
+    const result = await postEnergyRequest('/api/energy/enter', {
+      playerId: energyPlayerId,
+      unitRarities: energyRarityKey ? energyRarityKey.split(',') : [],
+      zoneStage,
+      subStage,
+      dailyBossBounty,
+    });
+    setEnergyState(stampEnergySnapshot(result.state));
+    setEnergyError(null);
+    return result;
+  };
+
+  const resolveEnergyBattle = async (combat, outcome) => {
+    if (!combat?.energyBattleId) return null;
+    const result = await postEnergyRequest('/api/energy/resolve', {
+      playerId: energyPlayerId,
+      unitRarities: energyRarityKey ? energyRarityKey.split(',') : [],
+      battleId: combat.energyBattleId,
+      outcome,
+      bossesDefeated: combat.totalLoot?.bossesDefeated || 0,
+    });
+    setEnergyState(stampEnergySnapshot(result.state));
+    setEnergyError(null);
+    if (result.bountyRewardFragments > 0) {
+      setResources((current) => ({
+        ...current,
+        hollowMaskFragments: (current.hollowMaskFragments || 0) + result.bountyRewardFragments,
+      }));
+      setCombatNotice(`รับกล่องบอสรายวัน: ชิ้นส่วนหน้ากากฮอลโลว์ x${result.bountyRewardFragments}`);
+    }
+    return result;
+  };
+
   useEffect(() => {
     if (!marketToast) return undefined;
     const timer = setTimeout(() => setMarketToast(null), 5000);
     return () => clearTimeout(timer);
   }, [marketToast]);
+
+  useEffect(() => {
+    if (!combatNotice) return undefined;
+    const timer = setTimeout(() => setCombatNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [combatNotice]);
 
   const restoreListingToInventory = useCallback((listing) => {
     if (!listing) return;
@@ -162,7 +275,7 @@ export default function App() {
     if (listing.itemType === 'unit') {
       const unitPools = [...REAPER_POOL, ...CHARACTER_POOL, ...ARRANCAR_POOL];
       const tpl = unitPools.find((u) => Number(u.id) === Number(payload.templateId ?? payload.id)) || {};
-      const unitObj = {
+      const unitObj = localizeCharacter(applyRarityStatFloors({
         ...tpl,
         ...payload,
         instanceId: `u_mkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -175,13 +288,20 @@ export default function App() {
         isStaked: false,
         injured: false,
         kidoLevel: payload.kidoLevel || 1,
-      };
+      }));
       setAllUnits((prev) => [...prev, unitObj]);
     } else if (listing.itemType === 'weapon') {
       const tpl = WEAPON_POOL.find((w) => Number(w.id) === Number(payload.templateId ?? payload.id)) || WEAPON_POOL[0];
+      const signatureOwnerNameEn =
+        payload.signatureOwnerNameEn ||
+        payload.signatureOwnerName ||
+        tpl.signatureOwnerNameEn ||
+        tpl.signatureOwnerName;
       const weaponObj = {
         ...tpl,
         ...payload,
+        signatureOwnerNameEn,
+        signatureOwnerName: getThaiCharacterName(signatureOwnerNameEn),
         instanceId: `w_mkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         level: payload.level || 1,
         upgradeLv: payload.upgradeLv || 1,
@@ -193,9 +313,12 @@ export default function App() {
       setWeapons((prev) => [...prev, weaponObj]);
     } else if (listing.itemType === 'mask') {
       const tpl = MASK_POOL.find((m) => Number(m.id) === Number(payload.templateId ?? payload.id)) || MASK_POOL[0];
+      const ownerNameEn = payload.ownerNameEn || payload.ownerName || tpl.ownerNameEn || tpl.ownerName;
       const maskObj = {
         ...tpl,
         ...payload,
+        ownerNameEn,
+        ownerName: getThaiCharacterName(ownerNameEn),
         instanceId: `m_mkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         durability: payload.durability ?? 100,
         maxDurability: payload.maxDurability ?? 100,
@@ -217,6 +340,7 @@ export default function App() {
       const unitId = item.instanceId || item.id;
       setAllUnits((prev) => prev.filter((u) => (u.instanceId || u.id) !== unitId));
       setSquadIds((prev) => prev.filter((id) => id !== unitId));
+      setSquadSlotIds((prev) => prev.map((id) => (id === unitId ? null : id)));
       setWeapons((prev) => prev.map((w) => (w.equippedTo === unitId ? { ...w, equippedTo: null } : w)));
       setMasks((prev) => prev.map((m) => (m.equippedTo === unitId ? { ...m, equippedTo: null } : m)));
     } else if (category === 'weapon') {
@@ -387,13 +511,18 @@ export default function App() {
   };
 
   const handleToggleSquadMember = (instanceId) => {
-    if (squadIds.includes(instanceId)) {
-      if (squadIds.length <= 1) return; // Keep at least 1
-      setSquadIds(squadIds.filter(id => id !== instanceId));
-    } else {
-      if (squadIds.length >= 5) return; // Max 5
-      setSquadIds([...squadIds, instanceId]);
-    }
+    const unit = allUnits.find((entry) => (entry.instanceId || entry.id) === instanceId);
+    if (!unit || unit.isStaked) return;
+
+    updateSquadIds((currentIds) => {
+      const availableIds = currentIds.filter((id) =>
+        allUnits.some((entry) => (entry.instanceId || entry.id) === id && !entry.isStaked)
+      );
+      if (availableIds.includes(instanceId)) return availableIds.filter((id) => id !== instanceId);
+      if (availableIds.length >= 5) return availableIds;
+      return [...availableIds, instanceId];
+    });
+    setCombatNotice(null);
   };
 
   const applyCombatLootToInventory = (loot) => {
@@ -440,25 +569,56 @@ export default function App() {
     }
   };
 
-  const handleStartTurnBasedCombat = (zoneOrType = 1, maybeStage = null, subStage = 1) => {
+  const handleStartTurnBasedCombat = async (
+    zoneOrType = 1,
+    maybeStage = null,
+    subStage = 1,
+    options = {}
+  ) => {
+    const selectedAllies = allUnits.filter(
+      (unit) => squadIds.includes(unit.instanceId || unit.id) && !unit.isStaked
+    );
+    if (selectedAllies.length === 0) {
+      setCombatNotice('เลือกตัวละครอย่างน้อย 1 ตัวก่อนเริ่มต่อสู้');
+      return;
+    }
+
+    setCombatNotice(null);
     setActiveBuildingId(null);
-    const activeSquadUnits = allUnits.filter(u => squadIds.includes(u.instanceId) && !u.isStaked);
-    const selectedAllies = activeSquadUnits.length > 0 ? activeSquadUnits : allUnits.slice(0, 5);
 
     const isTypeCall = typeof zoneOrType === 'string';
     const encounterType = isTypeCall ? zoneOrType : 'zone';
     const zoneStage = isTypeCall ? (Number(maybeStage) || patrolZoneStage || 1) : (Number(zoneOrType) || 1);
+    const dailyBossBounty = Boolean(options.dailyBossBounty);
+    const combatSubStage = dailyBossBounty && zoneStage <= 3 ? 10 : subStage;
+    let energyBattle = null;
+
+    if (encounterType === 'zone') {
+      try {
+        energyBattle = await enterEnergyBattle(zoneStage, combatSubStage, dailyBossBounty);
+      } catch (error) {
+        if (error.energyState) setEnergyState(stampEnergySnapshot(error.energyState));
+        setEnergyError(error.message);
+        setCombatNotice(error.message);
+        return;
+      }
+    }
 
     const combatState = initCombatSession({
       teamUnits: selectedAllies,
       encounterType,
       zoneStage,
-      subStage,
+      subStage: combatSubStage,
       getTotalPower,
       synergy: calculateTeamSynergy(selectedAllies),
+      isDailyBossBounty: dailyBossBounty,
     });
 
-    setCombatInitialState(combatState);
+    setCombatInitialState({
+      ...combatState,
+      energyBattleId: energyBattle?.battleId || null,
+      energyCost: energyBattle?.energyCost || 0,
+    });
     setCurrentView('combat');
   };
 
@@ -571,7 +731,16 @@ export default function App() {
             masks={masks}
             setMasks={setMasks}
             squadIds={squadIds}
-            setSquadIds={setSquadIds}
+            setSquadIds={updateSquadIds}
+            squadSlotIds={squadSlotIds}
+            setSquadSlotIds={setSquadSlotIds}
+            energyState={energyState}
+            energyError={energyError}
+            energyActionLoading={energyActionLoading}
+            onRefillEnergy={handleEnergyRefill}
+            onStartDailyBossBounty={(zoneStage) =>
+              handleStartTurnBasedCombat(zoneStage, null, 10, { dailyBossBounty: true })
+            }
             onOpenDivisionModal={(divId) => setActiveBuildingId(divId)}
             onStartTurnBasedCombat={handleStartTurnBasedCombat}
             onOpenCodex={(tab = 'all') => setCodexInitialTab(tab)}
@@ -623,8 +792,27 @@ export default function App() {
           <TacticalCombatArena
             key={combatInitialState.sessionId || combatInitialState.zoneStage || 1}
             initialState={combatInitialState}
-            onExitWithoutClaim={() => setCurrentView('hub')}
-            onAdvanceNextStage={(clearedCombat, options = {}) => {
+            onExitWithoutClaim={async () => {
+              try {
+                await resolveEnergyBattle(combatInitialState, 'abandon');
+              } catch (error) {
+                setEnergyError(error.message);
+                setCombatNotice(error.message);
+              }
+              setCurrentView('hub');
+            }}
+            onAdvanceNextStage={async (clearedCombat, options = {}) => {
+              try {
+                await resolveEnergyBattle(clearedCombat, 'victory');
+              } catch (error) {
+                setEnergyError(error.message);
+                setCombatNotice(error.message);
+                applyCombatLootToInventory(clearedCombat?.totalLoot);
+                setCombatInitialState(null);
+                setCurrentView('hub');
+                return;
+              }
+
               const clearedStage = clearedCombat?.zoneStage || 1;
               const clearedSub = clearedCombat?.subStage || 1;
               const hasBoss = Boolean(
@@ -645,36 +833,93 @@ export default function App() {
               const nextSubStage = isSubStageContinuing ? clearedSub + 1 : 1;
               const usedZone1Ids = isSubStageContinuing ? (clearedCombat?.usedZone1Ids || []) : [];
               const carriedLoot = isSubStageContinuing ? clearedCombat?.totalLoot : null;
+              const carriedHpRatios = Object.fromEntries(
+                (clearedCombat?.allies || []).map((ally) => [
+                  ally.sourceId,
+                  ally.maxHp > 0 ? ally.hp / ally.maxHp : 0,
+                ])
+              );
 
-              const activeSquadUnits = allUnits.filter(u => squadIds.includes(u.instanceId) && !u.isStaked);
-              const selectedAllies = activeSquadUnits.length > 0 ? activeSquadUnits : allUnits.slice(0, 5);
+              const selectedAllies = allUnits.filter(
+                (unit) => squadIds.includes(unit.instanceId || unit.id) && !unit.isStaked
+              );
+              if (selectedAllies.length === 0) {
+                setCombatInitialState(null);
+                setCurrentView('hub');
+                setCombatNotice('เลือกตัวละครอย่างน้อย 1 ตัวก่อนเริ่มต่อสู้');
+                return;
+              }
+
+              let energyBattle = null;
+              if ((clearedCombat?.encounterType || 'zone') === 'zone') {
+                try {
+                  energyBattle = await enterEnergyBattle(nextStage, nextSubStage);
+                } catch (error) {
+                  if (error.energyState) setEnergyState(stampEnergySnapshot(error.energyState));
+                  setEnergyError(error.message);
+                  setCombatNotice(error.message);
+                  if (!options?.claimBeforeAdvance) {
+                    applyCombatLootToInventory(clearedCombat?.totalLoot);
+                  }
+                  setCombatInitialState(null);
+                  setCurrentView('hub');
+                  return;
+                }
+              }
+
               const nextCombatState = initCombatSession({
                 teamUnits: selectedAllies,
                 encounterType: clearedCombat?.encounterType || 'zone',
                 zoneStage: nextStage,
                 subStage: nextSubStage,
                 usedZone1Ids,
+                carriedHpRatios,
                 carriedLoot,
                 speedMult: clearedCombat?.speedMult || 1,
                 getTotalPower,
                 synergy: calculateTeamSynergy(selectedAllies),
               });
-              setCombatInitialState(nextCombatState);
+              setCombatInitialState({
+                ...nextCombatState,
+                energyBattleId: energyBattle?.battleId || null,
+                energyCost: energyBattle?.energyCost || 0,
+              });
             }}
-            onCompleteCombat={(finalCombat) => {
+            onCompleteCombat={async (finalCombat) => {
+              try {
+                await resolveEnergyBattle(
+                  finalCombat,
+                  finalCombat?.phase === 'DEFEAT' ? 'defeat' : 'victory'
+                );
+              } catch (error) {
+                setEnergyError(error.message);
+                setCombatNotice(error.message);
+              }
               if (!finalCombat?.isDemo && finalCombat?.totalLoot) {
                 applyCombatLootToInventory(finalCombat.totalLoot);
               }
               setCurrentView('hub');
             }}
-            onRestartDemo={(endedCombat) => {
+            onRestartDemo={async (endedCombat) => {
+              try {
+                await resolveEnergyBattle(
+                  endedCombat,
+                  endedCombat?.phase === 'DEFEAT' ? 'defeat' : 'victory'
+                );
+              } catch (error) {
+                setEnergyError(error.message);
+                setCombatNotice(error.message);
+                setCurrentView('hub');
+                return;
+              }
               if (!endedCombat?.isDemo && endedCombat?.totalLoot) {
                 applyCombatLootToInventory(endedCombat.totalLoot);
               }
-              handleStartTurnBasedCombat(
-                combatInitialState.encounterType || 'zone',
-                combatInitialState.zoneStage || 1,
-                combatInitialState.subStage || 1
+              await handleStartTurnBasedCombat(
+                endedCombat?.encounterType || 'zone',
+                endedCombat?.zoneStage || 1,
+                endedCombat?.subStage || 1,
+                { dailyBossBounty: Boolean(endedCombat?.isDailyBossBounty) }
               );
             }}
           />
@@ -775,6 +1020,11 @@ export default function App() {
           >
             ปิด
           </button>
+        </div>
+      )}
+      {combatNotice && (
+        <div className="fixed bottom-4 left-4 z-[60] pixel-frame px-4 py-2.5 text-xs sm:text-sm font-black text-rose-300">
+          {combatNotice}
         </div>
       )}
     </div>

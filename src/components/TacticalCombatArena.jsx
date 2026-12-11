@@ -19,7 +19,6 @@ import {
   ArrowRight,
   PauseCircle,
 } from 'lucide-react';
-import { BATTLE_BACKDROPS } from '../data/combatSchema';
 import { getRarityVisual } from '../data/rarityEffects';
 import {
   computeShunpoTimeline,
@@ -39,6 +38,7 @@ import {
   PixelSkullIcon,
   PixelScrollIcon,
   PixelGiftIcon,
+  PixelMaskIcon,
   PixelSwordIcon,
 } from './PixelIcons';
 
@@ -155,7 +155,6 @@ export function TacticalCombatArena({
 }) {
   const [combat, setCombat] = useState(() => initialState);
   const [muted, setMuted] = useState(false);
-  const [backdropOverride, setBackdropOverride] = useState(null);
   const [animStage, setAnimStage] = useState('idle'); // 'idle' | 'move' | 'vfx' | 'impact' | 'return'
   const [activeAnim, setActiveAnim] = useState(null);
   const [actorMotion, setActorMotion] = useState(null);
@@ -402,7 +401,7 @@ export function TacticalCombatArena({
   const overdriveOpen = isOverdriveWindow(combat);
   const canUseUlt = combat.reiatsuGauge >= 100 || overdriveOpen;
 
-  const activeTheme = backdropOverride || combat.terrain?.bgTheme || 'seireitei';
+  const activeTheme = combat.terrain?.bgTheme || 'seireitei';
   const encounterLabel = combat.isDemo
     ? 'โหมดทดสอบปาร์ตี้ 5 ตัวละคร'
     : combat.encounterType === 'raid'
@@ -516,19 +515,6 @@ export function TacticalCombatArena({
 
         {/* Right (4 cols): Controls (Backdrop, Auto Only Badge, Speed x1-x3, Mute, Retreat) */}
         <div className="xl:col-span-4 flex items-center justify-start xl:justify-end gap-1.5 flex-wrap">
-          <select
-            aria-label="เลือกฉากหลังสนามรบ"
-            value={activeTheme}
-            onChange={(e) => setBackdropOverride(e.target.value)}
-            className="pixel-slot px-2 py-1.5 text-[11px] font-bold text-slate-200 cursor-pointer"
-          >
-            {Object.values(BATTLE_BACKDROPS).map((bg) => (
-              <option key={bg.id} value={bg.id}>
-                {bg.label}
-              </option>
-            ))}
-          </select>
-
           <div className="pixel-slot px-2 py-1.5 text-emerald-300 font-pixel text-[10px] font-bold flex items-center gap-1 whitespace-nowrap">
             <Bot className="w-3.5 h-3.5" /> AUTO
           </div>
@@ -638,19 +624,24 @@ export function TacticalCombatArena({
             >
               {/* Slim Overhead Green HP Bar + Element Icon */}
               <div
-                className={`mb-0.5 flex items-center gap-1 bg-slate-950/80 px-1 py-0.5 rounded border shadow-sm ${
+                className={`mb-0.5 flex flex-col items-center gap-0.5 bg-slate-950/80 px-1 py-0.5 rounded border shadow-sm ${
                   isSwapSelected ? 'border-cyan-400' : 'border-slate-800/90'
                 }`}
               >
-                <ElementIcon element={ally.element} className="w-2.5 h-2.5 shrink-0" />
-                <div className="w-14 sm:w-16 h-1.5 rounded-[2px] bg-slate-900 border border-black/80 overflow-hidden">
-                  <div
-                    className={`h-full transition-all duration-300 ${
-                      hpPct <= 30 ? 'bg-rose-500' : 'bg-emerald-400'
-                    }`}
-                    style={{ width: `${hpPct}%` }}
-                  />
+                <div className="flex items-center gap-1">
+                  <ElementIcon element={ally.element} className="w-2.5 h-2.5 shrink-0" />
+                  <div className="w-14 sm:w-16 h-1.5 rounded-[2px] bg-slate-900 border border-black/80 overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-300 ${
+                        hpPct <= 30 ? 'bg-rose-500' : 'bg-emerald-400'
+                      }`}
+                      style={{ width: `${hpPct}%` }}
+                    />
+                  </div>
                 </div>
+                <span className="text-[9px] font-bold text-slate-200 tabular-nums leading-none whitespace-nowrap">
+                  {(ally.hp ?? 0).toLocaleString()}/{(ally.maxHp ?? 100).toLocaleString()}
+                </span>
               </div>
 
               {/* Sprite + Foot Ground Shadow + Turn Halo + Running/Strike/Hit Motion */}
@@ -809,11 +800,11 @@ export function TacticalCombatArena({
                   </div>
                   <ElementIcon element={enemy.weakElement} className="w-2.5 h-2.5 shrink-0" />
                 </div>
-                {enemy.isBoss && (
-                  <div className="text-[10px] font-pixel font-bold tabular-nums text-amber-200 leading-none">
-                    {(enemy.hp ?? 0).toLocaleString()}/{(enemy.maxHp ?? 100).toLocaleString()}
-                  </div>
-                )}
+                <div className={`text-[10px] font-pixel font-bold tabular-nums leading-none ${
+                  enemy.isBoss ? 'text-amber-200' : 'text-slate-200'
+                }`}>
+                  {(enemy.hp ?? 0).toLocaleString()}/{(enemy.maxHp ?? 100).toLocaleString()}
+                </div>
               </div>
 
               {/* Enemy Sprite + Foot Ground Shadow + Boss Aura + Idle / Dash / Strike / Hit Flash */}
@@ -1096,31 +1087,53 @@ export function TacticalCombatArena({
                 {/* Bottom Auto Status Badges */}
                 <div className="mt-2 grid grid-cols-2 gap-1 text-center">
                   <div
-                    className={`px-1.5 py-1 rounded text-[10px] font-black truncate ${
+                    role="img"
+                    aria-label={
+                      ally.bankaiTurnsLeft > 0
+                        ? `บังไค ${ally.bankaiTurnsLeft}T`
+                        : ally.faction === 'arrancar'
+                          ? 'AUTO รีซูเรกซิออน'
+                          : 'AUTO บังไค'
+                    }
+                    title={
+                      ally.bankaiTurnsLeft > 0
+                        ? `บังไค ${ally.bankaiTurnsLeft}T`
+                        : ally.faction === 'arrancar'
+                          ? 'AUTO รีซูเรกซิออน'
+                          : 'AUTO บังไค'
+                    }
+                    className={`px-1.5 py-1 rounded flex items-center justify-center ${
                       ally.bankaiTurnsLeft > 0
                         ? 'bg-amber-500/25 border border-amber-400 text-amber-200'
                         : 'bg-slate-900 border border-slate-800 text-slate-400'
                     }`}
                   >
-                    {ally.bankaiTurnsLeft > 0
-                      ? `บังไค ${ally.bankaiTurnsLeft}T`
-                      : ally.faction === 'arrancar'
-                        ? 'AUTO รีซูเรกซิออน'
-                        : 'AUTO บังไค'}
+                    <PixelSwordIcon className="w-4 h-4" />
                   </div>
 
                   <div
-                    className={`px-1.5 py-1 rounded text-[10px] font-black truncate ${
+                    role="img"
+                    aria-label={
+                      !ally.hasMask
+                        ? 'ไร้หน้ากาก'
+                        : ally.isMasked
+                          ? `หน้ากาก ${ally.maskTurnsWorn}/3`
+                          : 'AUTO หน้ากาก'
+                    }
+                    title={
+                      !ally.hasMask
+                        ? 'ไร้หน้ากาก'
+                        : ally.isMasked
+                          ? `หน้ากาก ${ally.maskTurnsWorn}/3`
+                          : 'AUTO หน้ากาก'
+                    }
+                    className={`px-1.5 py-1 rounded flex items-center justify-center ${
                       ally.isMasked
                         ? 'bg-purple-500/35 border border-purple-400 text-purple-200'
                         : 'bg-slate-900 border border-slate-800 text-slate-400'
                     }`}
                   >
-                    {!ally.hasMask
-                      ? 'ไร้หน้ากาก'
-                      : ally.isMasked
-                        ? `หน้ากาก ${ally.maskTurnsWorn}/3`
-                        : 'AUTO หน้ากาก'}
+                    <PixelMaskIcon className="w-4 h-4" />
                   </div>
                 </div>
               </div>

@@ -3,6 +3,7 @@
 
 import { resolveWeaponDisplay, isSignatureWeaponMatch } from '../data/weapons';
 import { getMaskFacePlacement } from '../data/masks';
+import { getThaiCharacterName } from '../data/thaiCharacterNames';
 import { getPixelMaskCanvas } from './pixelMask';
 
 const LOGICAL_SIZE = 64;
@@ -122,7 +123,7 @@ export const DEFAULT_MODULAR_CONFIG = {
   maskScale: 1,
 };
 
-export const MODULAR_PRESETS = [
+const RAW_MODULAR_PRESETS = [
   {
     id: 'zaraki',
     name: 'Zaraki Raiden',
@@ -239,6 +240,15 @@ export const MODULAR_PRESETS = [
     },
   },
 ];
+
+export const MODULAR_PRESETS = RAW_MODULAR_PRESETS.map((preset) => {
+  const nameEn = preset.name;
+  return {
+    ...preset,
+    nameEn,
+    name: getThaiCharacterName(nameEn),
+  };
+});
 
 // เครื่องมือวาดลงผืนผ้าใบ 64x64 พร้อมขอบดำ 1px อัตโนมัติ
 function makeLayerCanvas(drawFn, { outline = true } = {}) {

@@ -131,59 +131,170 @@ export function calculatePatrolTickReward(teamUnits = [], zone, stakingBuffs, sy
   };
 }
 
-/**
- * คำนวณโอกาสตีบวกดาบฟันวิญญาณและผลลัพธ์ (รองรับยันต์กันแตก)
- */
-export function getBlacksmithUpgradeRates(upgradeLv = 1) {
-  const successRate = Math.max(0.32, Math.min(0.95, 1.0 - upgradeLv * 0.06));
-  const costSoul = 25 + upgradeLv * 12;
-  const costOre = 3 + upgradeLv * 2;
-  return { successRate, costSoul, costOre };
+export const UPGRADE_RULES = {
+  0: { requiredCopies: 1, soulCost: 30, baseSuccessRate: 100, atkMultiplier: 1.15 },
+  1: { requiredCopies: 1, soulCost: 60, baseSuccessRate: 85, atkMultiplier: 1.30 },
+  2: {
+    requiredCopies: 2,
+    soulCost: 120,
+    baseSuccessRate: 70,
+    atkMultiplier: 1.50,
+    unlockFeature: 'ปลดล็อกออร่าดาบเรืองแสง (+5% Crit)',
+  },
+  3: { requiredCopies: 2, soulCost: 250, baseSuccessRate: 50, atkMultiplier: 1.75 },
+  4: {
+    requiredCopies: 3,
+    soulCost: 500,
+    baseSuccessRate: 35,
+    atkMultiplier: 2,
+    unlockFeature: 'ปลดล็อกสกิลติดตัวประจำดาบ (Passive)',
+  },
+};
+
+export function calculateCurrentAtk(sword) {
+  if (sword.level === 0) return sword.baseAtk;
+  const multiplier = UPGRADE_RULES[sword.level - 1]?.atkMultiplier || 1;
+  return Math.round(sword.baseAtk * multiplier);
 }
 
-export function resolveBlacksmithUpgrade(weapon, useProtectionScroll = false) {
+export function upgradeZanpakuto(targetSword, materialSwords, userSoulBalance) {
+  if (targetSword.level >= 5) {
+    return { success: false, error: 'ดาบเล่มนี้อัปเกรดถึงระดับสูงสุด (+5) แล้ว' };
+  }
+
+  const rule = UPGRADE_RULES[targetSword.level];
+  if (!rule) {
+    return { success: false, error: 'ไม่พบกติกาการตีบวกสำหรับระดับนี้' };
+  }
+  if (userSoulBalance < rule.soulCost) {
+    return { success: false, error: 'เหรียญ $SOUL ไม่เพียงพอ' };
+  }
+
+  const validMaterials = materialSwords.filter(
+    (material) =>
+      material.templateId === targetSword.templateId &&
+      material.id !== targetSword.id &&
+      !material.isEquipped
+  );
+  if (validMaterials.length < rule.requiredCopies) {
+    return {
+      success: false,
+      error: `ต้องใช้ดาบ "${targetSword.name}" ที่ยังไม่สวมใส่อีก ${rule.requiredCopies} เล่ม`,
+    };
+  }
+
+  const totalSuccessRate = Math.min(100, rule.baseSuccessRate + targetSword.pityBonus);
+  const isUpgradeSuccess = Math.random() * 100 < totalSuccessRate;
+  const consumedMaterialIds = validMaterials
+    .slice(0, rule.requiredCopies)
+    .map((material) => material.id);
+  const updatedSword = { ...targetSword };
+
+  if (isUpgradeSuccess) {
+    updatedSword.level += 1;
+    updatedSword.pityBonus = 0;
+  } else {
+    updatedSword.pityBonus = Math.min(100, updatedSword.pityBonus + 10);
+  }
+
+  return {
+    success: true,
+    isUpgradeSuccess,
+    updatedSword,
+    newAtk: calculateCurrentAtk(updatedSword),
+    consumedMaterialIds,
+    remainingSoul: userSoulBalance - rule.soulCost,
+    unlockedFeature: isUpgradeSuccess ? rule.unlockFeature : undefined,
+  };
+}
+
+export function getZanpakutoRefinementConfig(upgradeLv = 0) {
+  const level = Math.max(0, Math.floor(Number(upgradeLv) || 0));
+  const rule = UPGRADE_RULES[level];
+  if (!rule) return null;
+  return {
+    requiredCopies: rule.requiredCopies,
+    duplicateSwords: rule.requiredCopies,
+    costSoul: rule.soulCost,
+    baseRate: rule.baseSuccessRate / 100,
+    baseSuccessRate: rule.baseSuccessRate,
+    atkPct: rule.atkMultiplier - 1,
+    atkMultiplier: rule.atkMultiplier,
+    unlockFeature: rule.unlockFeature,
+    unlockAura: level === 2,
+    unlockPassive: level === 4,
+  };
+}
+
+export function getZanpakutoBaseBonusAtk(weapon) {
+  const currentBonus = Math.max(0, Number(weapon?.bonusAtk) || 0);
+  if (Number.isFinite(Number(weapon?.baseBonusAtk))) return Number(weapon.baseBonusAtk);
+  const currentLevel = Math.max(0, Math.floor(Number(weapon?.upgradeLv) || 0));
+  const previousRule = currentLevel > 0 ? UPGRADE_RULES[currentLevel - 1] : null;
+  if (!previousRule || currentBonus <= 0) return currentBonus;
+  return Math.max(1, Math.round(currentBonus / previousRule.atkMultiplier));
+}
+
+export function getBlacksmithUpgradeRates(upgradeLv = 0) {
+  const config = getZanpakutoRefinementConfig(upgradeLv);
+  if (!config) return null;
+  return {
+    successRate: config.baseRate,
+    costSoul: config.costSoul,
+    costOre: 0,
+    duplicateSwords: config.duplicateSwords,
+    atkPct: config.atkPct,
+    unlockAura: config.unlockAura || false,
+    unlockPassive: config.unlockPassive || false,
+  };
+}
+
+export function resolveBlacksmithUpgrade(weapon, _useProtectionScroll = false) {
   const ew = enrichWeaponStats(weapon);
-  const { successRate } = getBlacksmithUpgradeRates(ew.upgradeLv);
+  const config = getZanpakutoRefinementConfig(ew.upgradeLv);
+  if (!config) {
+    return {
+      success: false,
+      protected: false,
+      weapon: ew,
+      gainAtk: 0,
+      successRate: 0,
+      maxLevel: true,
+    };
+  }
+  const pityPct = Math.min(100, Math.max(0, Number(ew.refinementPity) || 0));
+  const successRate = Math.min(1, config.baseRate + pityPct / 100);
   const roll = Math.random();
   const success = roll <= successRate;
 
   if (success) {
     const nextLv = ew.upgradeLv + 1;
-    const gainAtk = Math.max(8, Math.round(ew.bonusAtk * 0.22));
+    const baseBonusAtk = getZanpakutoBaseBonusAtk(ew);
+    const nextBonusAtk = Math.round(baseBonusAtk * (1 + config.atkPct));
     return {
       success: true,
       protected: false,
       weapon: {
         ...ew,
         upgradeLv: nextLv,
-        bonusAtk: ew.bonusAtk + gainAtk,
+        bonusAtk: nextBonusAtk,
+        baseBonusAtk,
+        refinementPity: 0,
+        glowAuraUnlocked: nextLv >= 3 ? true : ew.glowAuraUnlocked,
+        passiveUnlocked: nextLv >= 5 ? true : ew.passiveUnlocked,
       },
-      gainAtk,
+      gainAtk: nextBonusAtk - ew.bonusAtk,
       successRate,
     };
   }
-
-  if (useProtectionScroll) {
-    return {
-      success: false,
-      protected: true,
-      weapon: ew,
-      gainAtk: 0,
-      successRate,
-    };
-  }
-
-  const droppedLv = Math.max(1, ew.upgradeLv - 1);
-  const atkLoss = ew.upgradeLv > 1 ? Math.max(5, Math.round(ew.bonusAtk * 0.1)) : 0;
   return {
     success: false,
     protected: false,
     weapon: {
       ...ew,
-      upgradeLv: droppedLv,
-      bonusAtk: Math.max(10, ew.bonusAtk - atkLoss),
+      refinementPity: Math.min(100, pityPct + 10),
     },
-    gainAtk: -atkLoss,
+    gainAtk: 0,
     successRate,
   };
 }

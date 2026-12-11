@@ -4,9 +4,12 @@ import {
   HelpCircle,
   BookOpen,
   ChevronRight,
+  Plus,
+  RefreshCw,
   X,
 } from 'lucide-react';
 import { CharacterAvatar, WeaponIcon, MaskIcon } from './CharacterAvatar';
+import { EnergyBar } from './EnergyBar';
 import { DivisionEmblemIcon } from './DivisionEmblemIcon';
 import { AnimatedLobbyBackdrop } from './AnimatedLobbyBackdrop';
 import { SakuraPetalsOverlay } from './SakuraPetalsOverlay';
@@ -61,6 +64,35 @@ const WORLD_MAP_HOTSPOTS = [
   { zone: 10, x: 83, y: 34, w: 17, h: 20 },
 ];
 
+function SoulSealIcon({ className }) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      role="img"
+      aria-label="ตราวิญญาณ"
+      className={className}
+    >
+      <circle cx="32" cy="32" r="27" stroke="#67e8f9" strokeWidth="1.5" strokeDasharray="3 3" />
+      <circle cx="32" cy="32" r="21" stroke="#22d3ee" strokeWidth="1.5" />
+      <path d="M32 9v8m0 30v8M9 32h8m30 0h8" stroke="#a5f3fc" strokeWidth="2" strokeLinecap="round" />
+      <path
+        d="m32 17 6.5 8.5L47 32l-8.5 6.5L32 47l-6.5-8.5L17 32l8.5-6.5L32 17Z"
+        fill="#0e7490"
+        fillOpacity=".25"
+        stroke="#67e8f9"
+        strokeWidth="1.5"
+      />
+      <path d="m32 24 8 8-8 8-8-8 8-8Z" fill="#cffafe" fillOpacity=".2" stroke="#cffafe" strokeWidth="1.5" />
+      <circle cx="32" cy="32" r="3" fill="#fef3c7" />
+      <circle cx="32" cy="5" r="1.5" fill="#fef3c7" />
+      <circle cx="59" cy="32" r="1.5" fill="#fef3c7" />
+      <circle cx="32" cy="59" r="1.5" fill="#fef3c7" />
+      <circle cx="5" cy="32" r="1.5" fill="#fef3c7" />
+    </svg>
+  );
+}
+
 export function MainLobbyScreen({
   tokens = 650,
   setTokens,
@@ -74,6 +106,13 @@ export function MainLobbyScreen({
   setMasks,
   squadIds = [],
   setSquadIds,
+  squadSlotIds = [null, null, null, null, null],
+  setSquadSlotIds,
+  energyState,
+  energyError,
+  energyActionLoading = false,
+  onRefillEnergy,
+  onStartDailyBossBounty,
   onOpenDivisionModal,
   onStartTurnBasedCombat,
   onOpenCodex,
@@ -85,6 +124,7 @@ export function MainLobbyScreen({
 
   const [selectedInspectUnitId, setSelectedInspectUnitId] = useState(null);
   const [showTeamModal, setShowTeamModal] = useState(false);
+  const [selectedSquadSlotIndex, setSelectedSquadSlotIndex] = useState(null);
   const [showBattleModal, setShowBattleModal] = useState(false);
   const [showMapModal, setShowMapModal] = useState(false);
   const [showMailModal, setShowMailModal] = useState(false);
@@ -207,9 +247,22 @@ export function MainLobbyScreen({
     ? enrichedUnits.find((u) => (u.instanceId || u.id) === selectedInspectUnitId) || null
     : null;
 
-  const activeSquadUnits = enrichedUnits.filter((u) => squadIds.includes(u.instanceId || u.id));
-  const squadDisplayUnits =
-    activeSquadUnits.length > 0 ? activeSquadUnits.slice(0, 5) : enrichedUnits.slice(0, 5);
+  const activeSquadUnits = enrichedUnits.filter(
+    (unit) => squadIds.includes(unit.instanceId || unit.id) && !unit.isStaked
+  );
+  const selectedSlotUnitId = selectedSquadSlotIndex === null
+    ? null
+    : squadSlotIds[selectedSquadSlotIndex] || null;
+  const teamSizeAfterReplacingSlot = Math.max(
+    0,
+    activeSquadUnits.length - (selectedSlotUnitId && squadIds.includes(selectedSlotUnitId) ? 1 : 0)
+  );
+  const squadSlotUnits = Array.from({ length: 5 }, (_, index) => {
+    const slotId = squadSlotIds[index];
+    return slotId == null
+      ? null
+      : enrichedUnits.find((unit) => (unit.instanceId || unit.id) === slotId && !unit.isStaked) || null;
+  });
 
   const injuredCount = enrichedUnits.filter(
     (u) => u.injured || u.hp < 100 || u.stamina < 100
@@ -222,6 +275,46 @@ export function MainLobbyScreen({
       setAnimatedUnitId(null);
       setSelectedInspectUnitId(uid);
     }, 240);
+  };
+
+  const closeTeamModal = () => {
+    setShowTeamModal(false);
+    setSelectedSquadSlotIndex(null);
+  };
+
+  const handleTeamUnitClick = (unitId) => {
+    if (selectedSquadSlotIndex !== null) {
+      if (!squadIds.includes(unitId) && teamSizeAfterReplacingSlot >= 5) return;
+      setSquadSlotIds((currentSlots) => {
+        const nextSlots = Array.from({ length: 5 }, (_, index) => currentSlots[index] ?? null);
+        const previousIndex = nextSlots.indexOf(unitId);
+        if (previousIndex !== -1) nextSlots[previousIndex] = null;
+        nextSlots[selectedSquadSlotIndex] = unitId;
+        return nextSlots;
+      });
+      setSquadIds((currentIds) => {
+        const availableIds = currentIds.filter((id) =>
+          enrichedUnits.some((unit) => (unit.instanceId || unit.id) === id && !unit.isStaked)
+        );
+        const replacementIds = selectedSlotUnitId && selectedSlotUnitId !== unitId
+          ? availableIds.filter((id) => id !== selectedSlotUnitId)
+          : availableIds;
+        if (replacementIds.includes(unitId)) return replacementIds;
+        if (replacementIds.length >= 5) return replacementIds;
+        return [...replacementIds, unitId];
+      });
+      closeTeamModal();
+      return;
+    }
+
+    setSquadIds((currentIds) => {
+      const availableIds = currentIds.filter((id) =>
+        enrichedUnits.some((unit) => (unit.instanceId || unit.id) === id && !unit.isStaked)
+      );
+      if (availableIds.includes(unitId)) return availableIds.filter((id) => id !== unitId);
+      if (availableIds.length >= 5) return availableIds;
+      return [...availableIds, unitId];
+    });
   };
 
   const handleEquipWeaponToUnit = (unit, weapon) => {
@@ -476,12 +569,8 @@ export function MainLobbyScreen({
       <div className="relative z-20 flex items-start justify-between px-3 sm:px-4 pt-3 pointer-events-none">
         {/* Top-Left: Crisp Pixel Player Card */}
         <div className="pointer-events-auto pixel-frame p-2 flex items-center gap-2.5">
-          <div className="relative w-12 h-12 pixel-slot overflow-hidden shrink-0">
-            <img
-              src="/characters/char_01.png"
-              alt="Avatar"
-              className="w-full h-full object-contain"
-            />
+          <div className="relative w-12 h-12 pixel-slot overflow-hidden shrink-0 flex items-center justify-center">
+            <SoulSealIcon className="w-10 h-10 drop-shadow-[0_0_8px_rgba(34,211,238,0.8)]" />
             <div className="absolute bottom-0 inset-x-0 bg-black/90 text-center text-[10px] font-bold text-amber-300 leading-tight">
               LV.11
             </div>
@@ -587,6 +676,14 @@ export function MainLobbyScreen({
               <span className="text-[10px] font-bold text-amber-200 leading-none">สารานุกรม</span>
             </button>
           </div>
+          <EnergyBar
+            energyState={energyState}
+            tokens={tokens}
+            maskFragments={resources.hollowMaskFragments || 0}
+            error={energyError}
+            loading={energyActionLoading}
+            onRefill={onRefillEnergy}
+          />
         </div>
       </div>
 
@@ -594,13 +691,15 @@ export function MainLobbyScreen({
       {/* ZONE 3: 5-CHARACTER SHOWCASE STAGE                             */}
       {/* ============================================================== */}
       <div className="relative z-10 flex-1 w-full max-w-6xl mx-auto flex items-center justify-center pointer-events-none">
-        {squadDisplayUnits.map((unit, idx) => {
-          const slot = STAGE_SLOTS[idx] || STAGE_SLOTS[0];
+        {STAGE_SLOTS.map((slot, idx) => {
+          const unit = squadSlotUnits[idx];
           const isCenter = idx === 2;
-          const isClicked = animatedUnitId === (unit.instanceId || unit.id);
+          const isClicked = unit && animatedUnitId === (unit.instanceId || unit.id);
+          const rarityVisual = unit ? getRarityVisual(unit.rarity) : null;
+          const slotId = unit?.instanceId || unit?.id || `squad-slot-${idx + 1}`;
           return (
             <div
-              key={unit.instanceId || idx}
+              key={slotId}
               style={{
                 position: 'absolute',
                 left: slot.x,
@@ -608,26 +707,65 @@ export function MainLobbyScreen({
                 transform: `translate(-50%, -50%) scale(${slot.scale})`,
                 zIndex: slot.z,
               }}
-              onClick={() => handleCharacterClick(unit)}
-              className="pointer-events-auto cursor-pointer group flex flex-col items-center transition-transform hover:-translate-y-2 select-none"
+              className="pointer-events-none"
             >
-              <div className="flex flex-col items-center mb-1 transition-transform group-hover:scale-105">
-                <div className="pixel-frame-dark px-2.5 py-0.5 flex items-center gap-1.5 text-[11px] font-bold text-white tabular-nums">
-                  <span className="text-amber-300">Lv.{unit.level || 1}</span>
-                  <span className="truncate max-w-[92px]">{unit.name.split(' ')[0]}</span>
-                  <span className="text-[10px] px-1.5 bg-amber-500/25 border border-amber-400/50 rounded-sm text-amber-200">
-                    {unit.rarity}
-                  </span>
+              {unit ? (
+                <div
+                  onClick={() => handleCharacterClick(unit)}
+                  className="pointer-events-auto cursor-pointer group relative flex flex-col items-center transition-transform hover:-translate-y-2 select-none"
+                >
+                  <div className="relative z-10 flex flex-col items-center mb-1 transition-transform group-hover:scale-105">
+                    <span className={`rounded-sm px-2 py-0.5 text-[10px] font-black leading-none border ${
+                      rarityVisual.isRainbow
+                        ? 'ur-rainbow-badge border-white/80 tracking-[0.18em] shadow-[0_0_10px_rgba(244,114,182,0.75)]'
+                        : rarityVisual.badgeClass
+                    }`}>
+                      {unit.rarity}
+                    </span>
+                    <div className={`pixel-frame-dark px-2.5 py-0.5 flex items-center gap-1.5 text-[11px] tabular-nums ${
+                      unit.rarity === 'UR'
+                        ? 'font-black text-white tracking-wide drop-shadow-[0_1px_2px_rgba(15,23,42,1)]'
+                        : 'font-bold text-white'
+                    }`}>
+                      <span className="text-amber-300">Lv.{unit.level || 1}</span>
+                      <span className="truncate max-w-[92px]">{unit.name.split(' ')[0]}</span>
+                    </div>
+                  </div>
+                  <div className={`relative z-10 ${isClicked ? 'animate-bounce' : ''}`}>
+                    <CharacterAvatar
+                      char={unit}
+                      animated={true}
+                      sizeClass={isCenter ? 'w-24 h-24 sm:w-28 sm:h-28' : 'w-20 h-20 sm:w-24 sm:h-24'}
+                    />
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setSelectedSquadSlotIndex(idx);
+                        setShowTeamModal(true);
+                      }}
+                      aria-label={`เปลี่ยนตัวละครในช่องที่ ${idx + 1}`}
+                      title={`เปลี่ยนตัวละครในช่องที่ ${idx + 1}`}
+                      className="pointer-events-auto absolute -right-2 top-1 z-20 flex h-7 w-7 items-center justify-center rounded-full border border-amber-200 bg-slate-950/90 text-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.65)] transition hover:scale-110 hover:bg-amber-500 hover:text-slate-950 cursor-pointer"
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-
-              <div className={`relative ${isClicked ? 'animate-bounce' : ''}`}>
-                <CharacterAvatar
-                  char={unit}
-                  animated={true}
-                  sizeClass={isCenter ? 'w-24 h-24 sm:w-28 sm:h-28' : 'w-20 h-20 sm:w-24 sm:h-24'}
-                />
-              </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedSquadSlotIndex(idx);
+                    setShowTeamModal(true);
+                  }}
+                  aria-label={`เพิ่มตัวละครในช่องที่ ${idx + 1}`}
+                  title={`เพิ่มตัวละครในช่องที่ ${idx + 1}`}
+                  className="pointer-events-auto group flex h-12 w-12 items-center justify-center rounded-full border-2 border-cyan-200/80 bg-slate-950/85 text-cyan-100 shadow-[0_0_16px_rgba(34,211,238,0.6)] cursor-pointer transition-all hover:scale-110 hover:border-white hover:bg-cyan-900/80 hover:shadow-[0_0_26px_rgba(34,211,238,0.9)]"
+                >
+                  <Plus className="h-8 w-8" strokeWidth={3} />
+                </button>
+              )}
             </div>
           );
         })}
@@ -704,7 +842,10 @@ export function MainLobbyScreen({
         <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
           <button
             type="button"
-            onClick={() => setShowTeamModal(true)}
+            onClick={() => {
+              setSelectedSquadSlotIndex(null);
+              setShowTeamModal(true);
+            }}
             className="pixel-btn w-12 h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
             title="จัดทีม 5 ตัวละคร"
           >
@@ -803,6 +944,9 @@ export function MainLobbyScreen({
         const totalAtk = (u.atk || u.baseAtk || 28) + bonusWeaponAtk + maskAtkBonus;
         const totalCrt = (u.crt || 12) + Math.round((eqMask?.trait?.critPct || 0) * 100);
         const canWearMask = canUnitEquipMask(u);
+        const personalMasks = u.isModular
+          ? enrichedMasks
+          : enrichedMasks.filter((mask) => canUnitEquipMask(u, mask));
 
         const skillTitle =
           u.skillName ||
@@ -950,87 +1094,114 @@ export function MainLobbyScreen({
                   </div>
                 </div>
 
-                {/* Equip Masks Directly */}
-                <div className="pixel-slot p-3 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-purple-300 flex items-center gap-1.5">
-                      <PixelMaskIcon className="w-4 h-4" />
-                      <span>
-                        หน้ากากฮอลโลว์ ({eqMask ? `${eqMask.name} (ของ ${eqMask.ownerName || u.name})` : canWearMask ? 'ยังไม่สวมใส่' : 'อารันคาร์สวมไม่ได้'})
+                {/* Arrancar release form replaces the mask section */}
+                {u.faction === 'arrancar' ? (
+                  <div className="pixel-slot p-3 space-y-2 border-fuchsia-500/55">
+                    <div className="flex items-center gap-2 text-xs font-bold text-fuchsia-300">
+                      <PixelSkullIcon className="w-4 h-4" />
+                      <span>ร่างปลดปล่อยประจำตัว</span>
+                    </div>
+                    <div className="flex items-center gap-3 p-2 pixel-slot-active">
+                      <img
+                        src={u.release2Image || u.image}
+                        alt={u.resurreccionName || 'ร่างปลดปล่อยอารันคาร์'}
+                        className="w-20 h-20 object-contain [image-rendering:pixelated] drop-shadow-[0_0_12px_rgba(217,70,239,0.55)]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-black text-fuchsia-200">
+                          {u.resurreccionName || 'เซกุนด้า เอตาป้า'}
+                        </div>
+                        <div className="text-[11px] text-slate-300 mt-1">
+                          ร่างปลดปล่อยขั้นสองของ {u.name}
+                        </div>
+                        <div className="text-xs font-bold text-amber-300 mt-1">
+                          +{u.release2Bonus || 40} ATK · เสริมพลัง Cero
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-[11px] text-fuchsia-200/90 bg-fuchsia-950/35 p-1.5 rounded border border-fuchsia-500/30">
+                      อารันคาร์ใช้ร่างปลดปล่อยแทนหน้ากาก และไม่สามารถสวมหน้ากากได้
+                    </div>
+                  </div>
+                ) : (
+                  <div className="pixel-slot p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-purple-300 flex items-center gap-1.5">
+                        <PixelMaskIcon className="w-4 h-4" />
+                        <span>
+                          หน้ากากฮอลโลว์ ({eqMask ? `${eqMask.name} (ของ ${eqMask.ownerName || u.name})` : canWearMask ? 'ยังไม่สวมใส่' : 'สวมไม่ได้'})
+                        </span>
                       </span>
-                    </span>
-                    {eqMask && (
-                      <button
-                        type="button"
-                        onClick={() => handleEquipMaskToUnit(u, null)}
-                        className="pixel-btn px-2 py-0.5 text-[11px] font-bold text-rose-300 cursor-pointer"
-                      >
-                        ถอดออก
-                      </button>
-                    )}
-                  </div>
-                  <div className="text-[11px] text-slate-300 bg-purple-950/40 p-1.5 rounded border border-purple-500/30">
-                    หน้ากากประจำตัวของใครของมัน ไม่สามารถใส่หน้ากากของคนอื่นได้ (แสดงชื่อเจ้าของใต้หน้ากากทุกชิ้น)
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
-                    {[...enrichedMasks]
-                      .sort((a, b) => {
-                        const aOwner = canUnitEquipMask(u, a) ? 1 : 0;
-                        const bOwner = canUnitEquipMask(u, b) ? 1 : 0;
-                        return bOwner - aOwner;
-                      })
-                      .map((m, idx) => {
-                        const mKey = m.instanceId || m.id || idx;
-                        const isCur = u.equippedMaskId === mKey || u.equippedMask?.instanceId === mKey || u.equippedMask?.id === mKey;
-                        const isOwner = canUnitEquipMask(u, m);
-                        return (
-                          <button
-                            key={mKey}
-                            type="button"
-                            disabled={!canWearMask || !isOwner}
-                            onClick={() => handleEquipMaskToUnit(u, m)}
-                            className={`p-2 text-left flex items-center gap-2.5 rounded transition-all ${
-                              isCur
-                                ? 'pixel-slot-active border-amber-400 ring-2 ring-amber-400/50 cursor-pointer'
-                                : isOwner
-                                  ? 'pixel-btn border-purple-400/70 hover:border-amber-300 cursor-pointer bg-purple-950/40'
-                                  : 'pixel-slot opacity-50 cursor-not-allowed border-slate-700/60'
-                            }`}
-                          >
-                            <div className="flex flex-col items-center shrink-0">
-                              <MaskIcon mask={m} sizeClass="w-10 h-10" />
-                              <span
-                                className={`text-[9px] font-black tracking-tight text-center truncate max-w-[72px] mt-0.5 leading-tight ${
-                                  isOwner ? 'text-amber-300' : 'text-slate-400'
-                                }`}
-                                title={`ของ ${m.ownerName}`}
-                              >
-                                {m.ownerName}
-                              </span>
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs font-bold text-white truncate">{m.name}</div>
-                              <div className="text-[11px] font-bold text-amber-300 truncate">
-                                👤 ของ: <span className="text-amber-200">{m.ownerName}</span>
+                      {eqMask && (
+                        <button
+                          type="button"
+                          onClick={() => handleEquipMaskToUnit(u, null)}
+                          className="pixel-btn px-2 py-0.5 text-[11px] font-bold text-rose-300 cursor-pointer"
+                        >
+                          ถอดออก
+                        </button>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-300 bg-purple-950/40 p-1.5 rounded border border-purple-500/30">
+                      แสดงเฉพาะหน้ากากประจำตัวของ {u.name} เท่านั้น
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
+                      {personalMasks
+                        .map((m, idx) => {
+                          const mKey = m.instanceId || m.id || idx;
+                          const isCur = u.equippedMaskId === mKey || u.equippedMask?.instanceId === mKey || u.equippedMask?.id === mKey;
+                          const isOwner = canUnitEquipMask(u, m);
+                          return (
+                            <button
+                              key={mKey}
+                              type="button"
+                              disabled={!canWearMask || !isOwner}
+                              onClick={() => handleEquipMaskToUnit(u, m)}
+                              className={`p-2 text-left flex items-center gap-2.5 rounded transition-all ${
+                                isCur
+                                  ? 'pixel-slot-active border-amber-400 ring-2 ring-amber-400/50 cursor-pointer'
+                                  : isOwner
+                                    ? 'pixel-btn border-purple-400/70 hover:border-amber-300 cursor-pointer bg-purple-950/40'
+                                    : 'pixel-slot opacity-50 cursor-not-allowed border-slate-700/60'
+                              }`}
+                            >
+                              <div className="flex flex-col items-center shrink-0">
+                                <MaskIcon mask={m} sizeClass="w-10 h-10" />
+                                <span
+                                  className={`text-[9px] font-black tracking-tight text-center truncate max-w-[72px] mt-0.5 leading-tight ${
+                                    isOwner ? 'text-amber-300' : 'text-slate-400'
+                                  }`}
+                                  title={`ของ ${m.ownerName}`}
+                                >
+                                  {m.ownerName}
+                                </span>
                               </div>
-                              <div className="text-[10px] truncate mt-0.5">
-                                {isCur ? (
-                                  <span className="text-emerald-300 font-black">✓ สวมใส่อยู่</span>
-                                ) : isOwner ? (
-                                  <span className="text-purple-300 font-bold">★ หน้ากากประจำตัว (กดใส่)</span>
-                                ) : (
-                                  <span className="text-rose-400 font-medium">✕ ของคนอื่น (ใส่ไม่ได้)</span>
-                                )}
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-bold text-white truncate">{m.name}</div>
+                                <div className="text-[11px] font-bold text-amber-300 truncate">
+                                  👤 ของ: <span className="text-amber-200">{m.ownerName}</span>
+                                </div>
+                                <div className="text-[10px] truncate mt-0.5">
+                                  {isCur ? (
+                                    <span className="text-emerald-300 font-black">✓ สวมใส่อยู่</span>
+                                  ) : isOwner ? (
+                                    <span className="text-purple-300 font-bold">★ หน้ากากประจำตัว (กดใส่)</span>
+                                  ) : (
+                                    <span className="text-rose-400 font-medium">✕ ของคนอื่น (ใส่ไม่ได้)</span>
+                                  )}
+                                </div>
                               </div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    {enrichedMasks.length === 0 && (
-                      <div className="col-span-full text-xs text-slate-400">ยังไม่มีหน้ากากในคลัง</div>
-                    )}
+                            </button>
+                          );
+                        })}
+                      {personalMasks.length === 0 && (
+                        <div className="col-span-full text-xs text-slate-400">
+                          ยังไม่มีหน้ากากประจำตัวของ {u.name} ในคลัง
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
 
               {/* Footer Shortcuts */}
@@ -1069,7 +1240,7 @@ export function MainLobbyScreen({
       {showTeamModal && (
         <div
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setShowTeamModal(false)}
+          onClick={closeTeamModal}
         >
           <div
             className="pixel-frame max-w-4xl w-full max-h-[85vh] flex flex-col overflow-hidden p-4 space-y-3"
@@ -1078,11 +1249,15 @@ export function MainLobbyScreen({
             <div className="flex items-center justify-between border-b-2 border-[#4d3e6d] pb-2">
               <h3 className="text-sm sm:text-base font-bold text-amber-300 flex items-center gap-2">
                 <PixelShieldIcon className="w-5 h-5" />
-                <span>จัดทีม 5 ตัวละคร ({squadIds.length}/5)</span>
+                <span>
+                  {selectedSquadSlotIndex === null
+                    ? `จัดทีม (สูงสุด 5 ตัว • ${activeSquadUnits.length}/5)`
+                    : `${selectedSlotUnitId ? 'เลือกตัวละครแทนในช่องที่' : 'เลือกตัวละครใส่ช่องที่'} ${selectedSquadSlotIndex + 1}`}
+                </span>
               </h3>
               <button
                 type="button"
-                onClick={() => setShowTeamModal(false)}
+                onClick={closeTeamModal}
                 className="pixel-btn p-1.5 text-slate-300 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -1090,28 +1265,26 @@ export function MainLobbyScreen({
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 overflow-y-auto flex-1 pr-1">
-              {enrichedUnits.map((u, idx) => {
-                const uid = u.instanceId || `u_${u.id}_${idx}`;
+              {enrichedUnits.filter((unit) => !unit.isStaked).map((u, idx) => {
+                const uid = u.instanceId || u.id;
+                const unitKey = u.instanceId || `u_${u.id}_${idx}`;
                 const inSquad = squadIds.includes(uid);
                 return (
                   <button
-                    key={uid}
+                    key={unitKey}
                     type="button"
-                    onClick={() => {
-                      if (inSquad) {
-                        if (squadIds.length > 1) setSquadIds(squadIds.filter((id) => id !== uid));
-                      } else if (squadIds.length < 5) {
-                        setSquadIds([...squadIds, uid]);
-                      }
-                    }}
-                    className={`p-2.5 text-left cursor-pointer transition flex flex-col justify-between ${
+                    disabled={!inSquad && teamSizeAfterReplacingSlot >= 5}
+                    onClick={() => handleTeamUnitClick(uid)}
+                    className={`p-2.5 text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 transition flex flex-col justify-between ${
                       inSquad ? 'pixel-slot-active' : 'pixel-slot hover:border-slate-400'
                     }`}
                   >
                     <div className="flex items-center justify-between font-pixel text-[10px]">
                       <span className="font-bold text-amber-300">ระดับ {u.rarity}</span>
                       <span className={inSquad ? 'text-emerald-300 font-bold' : 'text-slate-500'}>
-                        {inSquad ? 'IN TEAM' : '-'}
+                        {selectedSquadSlotIndex !== null
+                          ? inSquad ? 'เลือกวางในช่องนี้' : 'เลือกตัวละครนี้'
+                          : inSquad ? 'อยู่ในทีม • กดถอด' : 'กดเพื่อใส่ทีม'}
                       </span>
                     </div>
                     <div className="flex justify-center my-1">
@@ -1129,10 +1302,10 @@ export function MainLobbyScreen({
 
             <button
               type="button"
-              onClick={() => setShowTeamModal(false)}
+              onClick={closeTeamModal}
               className="pixel-btn-gold w-full py-2.5 text-xs font-black cursor-pointer"
             >
-              บันทึกทีม
+              {selectedSquadSlotIndex === null ? 'บันทึกทีม' : 'ยกเลิก'}
             </button>
           </div>
         </div>
@@ -1277,8 +1450,8 @@ export function MainLobbyScreen({
                         title={`โซนที่ ${spot.zone}: ${ZONE_TERRAINS[spot.zone]?.name || ''}`}
                         className={`group absolute cursor-pointer transition-all duration-150 ${
                           isSelected
-                            ? 'ring-2 sm:ring-[3px] ring-amber-400 bg-amber-400/15 z-20 scale-[1.03]'
-                            : 'hover:bg-amber-300/15 hover:ring-2 hover:ring-amber-300/80 z-10'
+                            ? 'bg-amber-400/15 z-20 scale-[1.03]'
+                            : 'hover:bg-amber-300/15 z-10'
                         }`}
                       >
                         {isSelected && (
@@ -1357,6 +1530,21 @@ export function MainLobbyScreen({
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap justify-end shrink-0">
+                  {energyState?.dailyBossBountyAvailable &&
+                    selectedZone <= energyState.highestClearedZone &&
+                    onStartDailyBossBounty && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowMapModal(false);
+                          onStartDailyBossBounty(selectedZone);
+                        }}
+                        className="pixel-btn-violet px-3 py-2.5 font-black text-xs flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                      >
+                        <PixelSkullIcon className="w-4 h-4 text-amber-200" />
+                        <span>บอสรายวัน · 5 Energy</span>
+                      </button>
+                    )}
                   <div className="flex items-center gap-1">
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((z) => (
                       <button

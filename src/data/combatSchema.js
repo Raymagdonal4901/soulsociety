@@ -53,7 +53,7 @@ export const BATTLE_BACKDROPS = {
   zone_6: {
     id: 'zone_6',
     label: 'โซน 6: เมืองคาราคุระยามค่ำคืน',
-    subtitle: 'Karakura Night Crosswalk',
+    subtitle: 'ทางม้าลายยามค่ำคืนแห่งคาราคุระ',
     image: '/assets/aistudio/Gemini_Generated_Image_22onpc22onpc22on__1__3d8a2a3f.jpg',
     skyGradient: 'from-[#0d1222] via-[#1c243b] to-[#2e3852]',
     groundColor: '#2c3342',
@@ -114,7 +114,7 @@ export const BATTLE_BACKDROPS = {
   hueco: {
     id: 'hueco',
     label: 'ทะเลทรายฮูเอโกมุนโด (คลาสสิก)',
-    subtitle: 'Hueco Mundo Quartz Sands',
+    subtitle: 'ทะเลทรายผลึกแห่งฮูเอโกมุนโด้',
     skyGradient: 'from-[#060919] via-[#141933] to-[#232946]',
     groundColor: '#1e2238',
   },

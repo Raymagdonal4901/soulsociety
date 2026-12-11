@@ -72,16 +72,14 @@ export function CharacterAvatar({ char, sizeClass = 'w-16 h-16', animated = fals
     <div className={`relative select-none shrink-0 mx-3 ${sizeClass}`}>
       {(rarityVis.hasGlow || isStage2 || isSig || isSegunda) && (
         <div
-          style={
-            rarityVis.isRainbow
-              ? undefined
-              : {
-                  background: isStage3 || isSegunda || rarityVis.hasGlow
-                    ? `radial-gradient(circle, ${auraHex}58 0%, rgba(217,70,239,0.12) 50%, transparent 75%)`
-                    : `radial-gradient(circle, ${auraHex}32 0%, transparent 72%)`,
-                }
-          }
-          className={`absolute ${rarityVis.isRainbow || isStage3 || isSegunda ? '-inset-6' : '-inset-2'} rounded-full pointer-events-none ${rarityVis.isRainbow ? rarityVis.avatarRing : 'animate-pulse'}`}
+          style={{
+            background: rarityVis.isRainbow
+              ? 'radial-gradient(circle, rgba(244,114,182,0.62) 0%, rgba(34,211,238,0.42) 48%, rgba(168,85,247,0.24) 72%, transparent 92%)'
+              : isStage3 || isSegunda || rarityVis.hasGlow
+                ? `radial-gradient(circle, ${auraHex}58 0%, rgba(217,70,239,0.12) 50%, transparent 75%)`
+                : `radial-gradient(circle, ${auraHex}32 0%, transparent 72%)`,
+          }}
+          className={`absolute left-1/2 top-1/2 ${rarityVis.isRainbow ? 'w-[140%] h-[140%]' : isStage3 || isSegunda ? 'w-[175%] h-[175%]' : 'w-[125%] h-[125%]'} -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none ${rarityVis.isRainbow ? 'opacity-80 blur-[2px] animate-pulse' : 'animate-pulse'}`}
         />
       )}
 
@@ -320,6 +318,7 @@ export function MaskIcon({ mask, sizeClass = 'w-12 h-12', showOwner = false }) {
         <img
           src={pixelSrc || mask.image}
           alt={mask.name}
+          style={{ transform: 'scaleX(-1)' }}
           className="w-full h-full object-contain"
         />
       </div>

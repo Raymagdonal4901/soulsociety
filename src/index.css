@@ -196,6 +196,190 @@
     inset 0 2px 0 rgba(0, 0, 0, 0.88);
 }
 
+.energy-refill-popup {
+  background:
+    radial-gradient(circle at 50% 8%, rgba(124, 58, 237, 0.32), transparent 34%),
+    linear-gradient(135deg, rgba(124, 58, 237, 0.16), transparent 42%),
+    #12091f;
+  image-rendering: pixelated;
+}
+
+.energy-refill-popup::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  pointer-events: none;
+  border: 1px solid rgba(253, 224, 71, 0.42);
+  box-shadow:
+    inset 0 0 0 3px #09050f,
+    inset 0 0 0 4px rgba(168, 85, 247, 0.28);
+}
+
+.energy-refill-popup::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.16;
+  background:
+    linear-gradient(90deg, transparent 48%, #fef08a 49%, #fef08a 51%, transparent 52%),
+    linear-gradient(0deg, transparent 48%, #fef08a 49%, #fef08a 51%, transparent 52%);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(circle at center, black, transparent 72%);
+}
+
+.energy-filigree-corner {
+  position: absolute;
+  z-index: 11;
+  width: 33px;
+  height: 33px;
+  pointer-events: none;
+  border-color: #fef08a;
+  filter: drop-shadow(0 0 5px rgba(251, 191, 36, 0.65));
+}
+
+.energy-filigree-tl {
+  top: 8px;
+  left: 8px;
+  border-top: 3px solid;
+  border-left: 3px solid;
+  box-shadow: 8px 8px 0 -6px #12091f, 8px 8px 0 -5px #fef08a;
+}
+
+.energy-filigree-tr {
+  top: 8px;
+  right: 8px;
+  border-top: 3px solid;
+  border-right: 3px solid;
+  box-shadow: -8px 8px 0 -6px #12091f, -8px 8px 0 -5px #fef08a;
+}
+
+.energy-filigree-bl {
+  bottom: 8px;
+  left: 8px;
+  border-bottom: 3px solid;
+  border-left: 3px solid;
+  box-shadow: 8px -8px 0 -6px #12091f, 8px -8px 0 -5px #fef08a;
+}
+
+.energy-filigree-br {
+  right: 8px;
+  bottom: 8px;
+  border-right: 3px solid;
+  border-bottom: 3px solid;
+  box-shadow: -8px -8px 0 -6px #12091f, -8px -8px 0 -5px #fef08a;
+}
+
+.zanpakuto-forge-panel {
+  background:
+    radial-gradient(circle at 50% 14%, rgba(124, 58, 237, 0.30), transparent 42%),
+    linear-gradient(135deg, rgba(124, 58, 237, 0.14), transparent 38%),
+    #141024;
+  image-rendering: pixelated;
+}
+
+.zanpakuto-forge-panel::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  pointer-events: none;
+  border: 1px solid rgba(250, 204, 21, 0.38);
+  box-shadow:
+    inset 0 0 0 3px #09050f,
+    inset 0 0 0 4px rgba(124, 58, 237, 0.26);
+}
+
+.zanpakuto-forge-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.12;
+  background:
+    linear-gradient(90deg, transparent 49%, #facc15 50%, transparent 51%),
+    linear-gradient(0deg, transparent 49%, #facc15 50%, transparent 51%);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(circle at center, black, transparent 76%);
+}
+
+.zanpakuto-filigree-corner {
+  position: absolute;
+  z-index: 12;
+  width: 34px;
+  height: 34px;
+  pointer-events: none;
+  border-color: #facc15;
+  filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.65));
+}
+
+.zanpakuto-filigree-tl {
+  top: 8px;
+  left: 8px;
+  border-top: 3px solid;
+  border-left: 3px solid;
+  box-shadow: 8px 8px 0 -6px #141024, 8px 8px 0 -5px #facc15;
+}
+
+.zanpakuto-filigree-tr {
+  top: 8px;
+  right: 8px;
+  border-top: 3px solid;
+  border-right: 3px solid;
+  box-shadow: -8px 8px 0 -6px #141024, -8px 8px 0 -5px #facc15;
+}
+
+.zanpakuto-filigree-bl {
+  bottom: 8px;
+  left: 8px;
+  border-bottom: 3px solid;
+  border-left: 3px solid;
+  box-shadow: 8px -8px 0 -6px #141024, 8px -8px 0 -5px #facc15;
+}
+
+.zanpakuto-filigree-br {
+  right: 8px;
+  bottom: 8px;
+  border-right: 3px solid;
+  border-bottom: 3px solid;
+  box-shadow: -8px -8px 0 -6px #141024, -8px -8px 0 -5px #facc15;
+}
+
+.zanpakuto-target-slot {
+  border-color: rgba(250, 204, 21, 0.72);
+  box-shadow:
+    inset 0 0 18px rgba(250, 204, 21, 0.10),
+    0 0 14px rgba(250, 204, 21, 0.12);
+}
+
+.zanpakuto-material-slot {
+  border-color: rgba(168, 85, 247, 0.72);
+  box-shadow:
+    inset 0 0 18px rgba(168, 85, 247, 0.14),
+    0 0 14px rgba(168, 85, 247, 0.18);
+}
+
+.zanpakuto-anvil-aura {
+  animation: zanpakutoAnvilPulse 1.8s ease-in-out infinite;
+}
+
+.zanpakuto-cost-badge {
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.55),
+    0 0 12px rgba(250, 204, 21, 0.22);
+}
+
+@keyframes zanpakutoAnvilPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.06);
+    filter: brightness(1.18);
+  }
+}
+
 @keyframes rainbowFlow {
   0% {
     background-position: 0% 50%;
@@ -453,15 +637,128 @@
   }
 }
 
+.summon-result-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-color: var(--summon-accent);
+  background:
+    radial-gradient(ellipse at 8% 92%, var(--faction-wash), transparent 64%),
+    radial-gradient(ellipse at 50% 16%, var(--summon-wash), transparent 58%),
+    linear-gradient(145deg, var(--faction-surface) 0%, #090b17 58%, var(--faction-depth) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 20px var(--summon-glow),
+    0 0 16px var(--summon-glow),
+    0 5px 0 rgba(2, 4, 12, 0.9);
+}
+
+.summon-result-card::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 3px;
+  border: 1px solid var(--summon-inner);
+  box-shadow: inset 0 0 12px var(--summon-glow);
+  pointer-events: none;
+}
+
+.summon-result-card::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.14), transparent 24%);
+  pointer-events: none;
+}
+
+.summon-rarity-badge {
+  min-width: 2.15rem;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.85rem;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 7px currentColor;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 9px currentColor;
+}
+
+.summon-rarity-badge.ur-rainbow-badge {
+  font-size: 0.9rem;
+}
+
+.summon-result-card--reaper {
+  --faction-wash: rgba(14, 165, 233, 0.2);
+  --faction-surface: #102438;
+  --faction-depth: #071522;
+}
+
+.summon-result-card--captain {
+  --faction-wash: rgba(245, 158, 11, 0.2);
+  --faction-surface: #302313;
+  --faction-depth: #160f08;
+}
+
+.summon-result-card--arrancar {
+  --faction-wash: rgba(244, 63, 94, 0.22);
+  --faction-surface: #35101c;
+  --faction-depth: #17080f;
+}
+
+.summon-result-card--c {
+  --summon-accent: #34d399;
+  --summon-inner: rgba(167, 243, 208, 0.68);
+  --summon-glow: rgba(16, 185, 129, 0.22);
+  --summon-wash: rgba(16, 185, 129, 0.2);
+}
+
+.summon-result-card--b {
+  --summon-accent: #38bdf8;
+  --summon-inner: rgba(186, 230, 253, 0.68);
+  --summon-glow: rgba(56, 189, 248, 0.22);
+  --summon-wash: rgba(56, 189, 248, 0.2);
+}
+
+.summon-result-card--a {
+  --summon-accent: #c084fc;
+  --summon-inner: rgba(233, 213, 255, 0.72);
+  --summon-glow: rgba(168, 85, 247, 0.25);
+  --summon-wash: rgba(168, 85, 247, 0.24);
+}
+
+.summon-result-card--s {
+  --summon-accent: #fbbf24;
+  --summon-inner: rgba(254, 240, 138, 0.82);
+  --summon-glow: rgba(245, 158, 11, 0.3);
+  --summon-wash: rgba(245, 158, 11, 0.28);
+}
+
+.summon-result-card--ss {
+  --summon-accent: #fb7185;
+  --summon-inner: rgba(253, 164, 175, 0.82);
+  --summon-glow: rgba(244, 63, 94, 0.36);
+  --summon-wash: rgba(225, 29, 72, 0.32);
+}
+
+.summon-result-card--ur {
+  --summon-accent: #f0abfc;
+  --summon-inner: rgba(255, 255, 255, 0.72);
+  --summon-glow: rgba(217, 70, 239, 0.42);
+  --summon-wash: rgba(217, 70, 239, 0.3);
+}
+
 .ur-rainbow-border {
   position: relative;
   border-color: transparent;
   background-image:
-    linear-gradient(to bottom, #0f172a, #090d1a),
+    radial-gradient(ellipse at 8% 92%, var(--faction-wash), transparent 64%),
+    radial-gradient(ellipse at 50% 16%, var(--summon-wash), transparent 58%),
+    linear-gradient(145deg, var(--faction-surface), #090b17 58%, var(--faction-depth)),
     linear-gradient(115deg, #ff2a85, #ff8a00, #fde047, #22c55e, #06b6d4, #6366f1, #e879f9, #ff2a85);
-  background-origin: border-box;
-  background-clip: padding-box, border-box;
-  background-size: 100% 100%, 300% 300%;
+  background-origin: padding-box, padding-box, padding-box, border-box;
+  background-clip: padding-box, padding-box, padding-box, border-box;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 300% 300%;
   animation: rainbowFlow 2.6s linear infinite;
   box-shadow:
     0 0 18px rgba(232, 121, 249, 0.45),

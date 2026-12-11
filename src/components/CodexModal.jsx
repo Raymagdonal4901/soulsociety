@@ -52,7 +52,7 @@ const CATEGORY_TABS = [
   { id: 'captain', label: 'หัวหน้าหน่วย', icon: PixelCrownIcon, isPixel: true },
   { id: 'arrancar', label: 'อารันคาร์', icon: PixelSkullIcon, isPixel: true },
   { id: 'weapon', label: 'ดาบ & อาวุธ', icon: PixelSwordIcon, isPixel: true },
-  { id: 'mask', label: 'หน้ากาก', icon: PixelMaskIcon, isPixel: true },
+  { id: 'mask', label: 'หน้ากาก & ปลดปล่อย', icon: PixelMaskIcon, isPixel: true },
   { id: 'monster', label: 'มอนสเตอร์ & บอส', icon: PixelTargetIcon, isPixel: true },
   { id: 'zone', label: 'โซน & แผนที่', icon: PixelCompassIcon, isPixel: true },
 ];
@@ -157,7 +157,7 @@ export function CodexModal({
         image: r.image,
         ownedCount: count,
         owned: count > 0,
-        searchBlob: `${r.name} ${r.squad} ${r.skillName || ''} ${r.skillDesc || ''} ${r.kidoType || ''}`.toLowerCase(),
+        searchBlob: `${r.name} ${r.nameEn || ''} ${r.squad} ${r.skillName || ''} ${r.skillDesc || ''} ${r.kidoType || ''}`.toLowerCase(),
         data: { ...r, faction: 'reaper', templateId: r.id },
       });
     }
@@ -178,7 +178,7 @@ export function CodexModal({
         image: c.image,
         ownedCount: count,
         owned: count > 0,
-        searchBlob: `${c.name} ${c.squad} ${c.skillName || ''} ${c.skillDesc || ''} ${c.kidoType || ''}`.toLowerCase(),
+        searchBlob: `${c.name} ${c.nameEn || ''} ${c.squad} ${c.skillName || ''} ${c.skillDesc || ''} ${c.kidoType || ''}`.toLowerCase(),
         data: { ...c, faction: 'captain', templateId: c.id },
       });
     }
@@ -188,9 +188,6 @@ export function CodexModal({
       const k = `arrancar:${a.id}`;
       const count = ownedCounters.unitCounts.get(k) || 0;
       const tier = ARRANCAR_TIER_BY_RARITY[a.rarity] || ARRANCAR_RARITIES[0];
-      const baseAtk = tier.baseAtk;
-      const speed =
-        (a.rarity === 'UR' ? 128 : a.rarity === 'SS' ? 120 : a.rarity === 'S' ? 114 : a.rarity === 'A' ? 108 : a.rarity === 'B' ? 116 : 110) + 5;
       list.push({
         key: k,
         category: 'arrancar',
@@ -203,15 +200,11 @@ export function CodexModal({
         image: a.image,
         ownedCount: count,
         owned: count > 0,
-        searchBlob: `${a.name} ${a.squad} ${a.resurreccionName || ''} ${tier.title}`.toLowerCase(),
+        searchBlob: `${a.name} ${a.nameEn || ''} ${a.squad} ${a.resurreccionName || ''} ${tier.title}`.toLowerCase(),
         data: {
           ...a,
           faction: 'arrancar',
           templateId: a.id,
-          baseAtk,
-          speed,
-          def: Math.round(baseAtk * 0.65),
-          crt: a.rarity === 'UR' ? 32 : a.rarity === 'SS' ? 28 : a.rarity === 'S' ? 24 : 16,
         },
       });
     }
@@ -236,8 +229,8 @@ export function CodexModal({
       });
     }
 
-    // 5. หน้ากากฮอลโลว์ (50)
-    for (const m of MASK_POOL) {
+    // 5. หน้ากากประจำตัวของยมทูตและหัวหน้าหน่วยเท่านั้น
+    for (const m of MASK_POOL.filter((mask) => mask.ownerFaction !== 'arrancar')) {
       const k = `mask:${m.id}`;
       const count = ownedCounters.maskCounts.get(m.id) || 0;
       list.push({
@@ -253,6 +246,33 @@ export function CodexModal({
         owned: count > 0,
         searchBlob: `${m.name} ${m.style}`.toLowerCase(),
         data: m,
+      });
+    }
+
+    // อารันคาร์ไม่มีหน้ากาก ให้แสดงร่างปลดปล่อยแทน
+    for (const a of ARRANCAR_POOL) {
+      const k = `release:${a.id}`;
+      const count = ownedCounters.unitCounts.get(`arrancar:${a.id}`) || 0;
+      list.push({
+        key: k,
+        category: 'mask',
+        type: 'unit',
+        faction: 'arrancar',
+        id: a.id,
+        name: a.resurreccionName || 'ร่างปลดปล่อย',
+        subtitle: `${a.name} • ร่างปลดปล่อย`,
+        rarity: a.rarity,
+        image: a.release2Image || a.image,
+        ownedCount: count,
+        owned: count > 0,
+        defaultReleaseStage: 2,
+        searchBlob: `${a.name} ${a.resurreccionName || ''} ร่างปลดปล่อย resurreccion`.toLowerCase(),
+        data: {
+          ...a,
+          faction: 'arrancar',
+          templateId: a.id,
+          releaseStage: 2,
+        },
       });
     }
 
@@ -387,7 +407,7 @@ export function CodexModal({
 
   const handleSelectEntry = (entry) => {
     setSelectedKey(entry.key);
-    setPreviewReleaseStage(1);
+    setPreviewReleaseStage(entry.defaultReleaseStage || 1);
     setPreviewWeaponStage(1);
     setPreviewSigWeapon(false);
     setPreviewSampleMask(false);

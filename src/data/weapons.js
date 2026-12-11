@@ -1,13 +1,15 @@
 // พูลดาบฟันวิญญาณประจำตัว 15 หัวหน้าหน่วย (ตรงคู่กับ CHARACTER_POOL #01–#15)
 // ระดับ 1 (พื้นฐาน) -> ระดับ 2 (ปลดปล่อยเอฟเฟคธาตุ) -> ระดับ 3 (ดาบเปลวเพลิงปลดปล่อยวิญญาณ + จิตวิญญาณด้านหลังตัวละคร)
+import { getThaiCharacterName } from './thaiCharacterNames';
+
 export const WEAPON_RARITY_WEIGHTS = [
-  { rarity: 'Common', weight: 46, color: 'text-slate-300 border-slate-500' },
-  { rarity: 'Rare', weight: 32, color: 'text-blue-400 border-blue-500' },
+  { rarity: 'Common', weight: 46, color: 'text-emerald-300 border-emerald-500' },
+  { rarity: 'Rare', weight: 32, color: 'text-sky-300 border-sky-500' },
   { rarity: 'Epic', weight: 16, color: 'text-purple-400 border-purple-500' },
   { rarity: 'SSR', weight: 6, color: 'text-amber-400 border-amber-400' },
 ];
 
-export const WEAPON_POOL = [
+const RAW_WEAPON_POOL = [
   // แถวบน: ดาบประจำตัว 10 หัวหน้าหน่วย ระดับ A (#01–#10)
   {
     id: 1,
@@ -463,10 +465,16 @@ export const WEAPON_POOL = [
   },
 ];
 
+export const WEAPON_POOL = RAW_WEAPON_POOL.map((weapon) => ({
+  ...weapon,
+  signatureOwnerNameEn: weapon.signatureOwnerName,
+  signatureOwnerName: getThaiCharacterName(weapon.signatureOwnerName),
+}));
+
 // น้ำหนักการสุ่มอาวุธเฉพาะประจำตัวฝ่ายอารันคาร์ (50 ชิ้น • ระดับ C – UR)
 export const ARRANCAR_WEAPON_RARITY_WEIGHTS = [
-  { rarity: 'C', weight: 38, baseAtk: 22, mult: 2.0, mult2: 2.9, color: 'text-sky-300 border-sky-500/60' },
-  { rarity: 'B', weight: 26, baseAtk: 36, mult: 2.2, mult2: 3.2, color: 'text-emerald-300 border-emerald-400/70' },
+  { rarity: 'C', weight: 38, baseAtk: 22, mult: 2.0, mult2: 2.9, color: 'text-emerald-300 border-emerald-400/70' },
+  { rarity: 'B', weight: 26, baseAtk: 36, mult: 2.2, mult2: 3.2, color: 'text-sky-300 border-sky-400/70' },
   { rarity: 'A', weight: 18, baseAtk: 54, mult: 2.4, mult2: 3.5, color: 'text-purple-300 border-purple-400/70' },
   { rarity: 'S', weight: 10, baseAtk: 78, mult: 2.7, mult2: 3.9, color: 'text-amber-300 border-amber-400/80' },
   { rarity: 'SS', weight: 5, baseAtk: 110, mult: 3.0, mult2: 4.3, color: 'text-rose-300 border-rose-400/80' },
@@ -546,12 +554,13 @@ export const ARRANCAR_WEAPON_POOL = RAW_ARRANCAR_WEAPONS.map(
       id: 100 + ownerId,
       signatureOwnerFaction: 'arrancar',
       signatureOwnerId: ownerId,
-      signatureOwnerName: ownerName,
+      signatureOwnerNameEn: ownerName,
+      signatureOwnerName: getThaiCharacterName(ownerName),
       handSide: 'right',
       name,
       evolvedName,
       stage3Name: `${evolvedName} • เซโร่ ออสคิวราส`,
-      spiritName: `ออร่าฮอลโลว์ • ${ownerName}`,
+      spiritName: `ออร่าฮอลโลว์ • ${getThaiCharacterName(ownerName)}`,
       bonusAtk: tier.baseAtk,
       rarity,
       size,

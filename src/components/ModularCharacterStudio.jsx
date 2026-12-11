@@ -37,7 +37,8 @@ import {
   resolveWeaponDisplay,
 } from '../data/weapons';
 import { MASK_POOL, MASK_RARITY_WEIGHTS } from '../data/masks';
-import { RARITY_RANK_SCORE } from '../data/rarityEffects';
+import { applyRarityStatVariation, RARITY_RANK_SCORE } from '../data/rarityEffects';
+import { getThaiCharacterName } from '../data/thaiCharacterNames';
 import { WeaponIcon, MaskIcon } from './CharacterAvatar';
 
 const POSES = [
@@ -70,7 +71,7 @@ export function ModularCharacterStudio({
   onSaveUnit,
 }) {
   const initialPreset = !editingUnit?.modularConfig && editingUnit?.name
-    ? MODULAR_PRESETS.find((p) => p.name === editingUnit.name)
+    ? MODULAR_PRESETS.find((p) => p.name === editingUnit.name || p.nameEn === editingUnit.name)
     : null;
 
   const [config, setConfig] = useState(() => {
@@ -78,7 +79,7 @@ export function ModularCharacterStudio({
     if (initialPreset) return { ...DEFAULT_MODULAR_CONFIG, ...initialPreset.config };
     return { ...DEFAULT_MODULAR_CONFIG };
   });
-  const [unitName, setUnitName] = useState(() => editingUnit?.name || 'Zaraki Raiden');
+  const [unitName, setUnitName] = useState(() => getThaiCharacterName(editingUnit?.name || 'Zaraki Raiden'));
   const [unitSquad, setUnitSquad] = useState(() => editingUnit?.squad || 'หน่วยที่ 11');
   const [unitRarity, setUnitRarity] = useState(() =>
     editingUnit?.rarity && ['C', 'B', 'A', 'S'].includes(editingUnit.rarity) ? editingUnit.rarity : 'A'
@@ -296,13 +297,24 @@ export function ModularCharacterStudio({
   const handleSave = (asNew = true) => {
     const finalConfig = { ...config };
     const bodyDataUrl = renderModularBodyDataURL(finalConfig);
+    const stats = applyRarityStatVariation({
+      id: editingUnit?.id,
+      templateId: editingUnit?.templateId ?? editingUnit?.id,
+      name: unitName.trim() || 'นักรบโมดูลาร์ 2D',
+      faction: unitFaction,
+      rarity: unitRarity,
+      baseAtk: rarityObj.baseAtk,
+    });
     onSaveUnit({
       overwriteId: !asNew && editingUnit?.id ? editingUnit.id : null,
       name: unitName.trim() || 'นักรบโมดูลาร์ 2D',
       squad: unitSquad.trim() || 'หน่วยพิเศษ Modular',
       rarity: unitRarity,
       faction: unitFaction,
-      baseAtk: rarityObj.baseAtk,
+      baseAtk: stats.baseAtk,
+      def: stats.def,
+      speed: stats.speed,
+      crt: stats.crt,
       image: bodyDataUrl,
       modularConfig: finalConfig,
       equippedWeapon: previewWeapon

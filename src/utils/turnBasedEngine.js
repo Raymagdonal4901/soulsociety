@@ -297,7 +297,15 @@ function resolveTargetEnemy(enemies, targetUid) {
   return living[0];
 }
 
-function buildHollowWave(encounterType, zoneStage, raidBoss, dungeonConfig, subStage = 1, usedZone1Ids = []) {
+function buildHollowWave(
+  encounterType,
+  zoneStage,
+  raidBoss,
+  dungeonConfig,
+  subStage = 1,
+  usedZone1Ids = [],
+  forceZoneBoss = false
+) {
   if (encounterType === 'raid' && raidBoss) {
     const boss = {
       uid: `enemy_${raidBoss.id}`,
@@ -411,7 +419,7 @@ function buildHollowWave(encounterType, zoneStage, raidBoss, dungeonConfig, subS
     const isZone2 = zoneStage === 2;
     const pool = isZone3 ? ZONE3_ENEMY_POOL : isZone2 ? ZONE2_ENEMY_POOL : ZONE1_ENEMY_POOL;
     const zoneBoss = isZone3 ? ZONE3_BOSS : isZone2 ? ZONE2_BOSS : ZONE1_BOSS;
-    const s = Math.min(10, Math.max(1, Number(subStage) || 1));
+    const s = forceZoneBoss ? 10 : Math.min(10, Math.max(1, Number(subStage) || 1));
     const nonBossCount = s <= 3 ? 2 : s <= 6 ? 3 : 4; // X-1..X-3=2, X-4..X-6=3, X-7..X-9=4, X-10=4+Boss(5)
 
     const shuffle = (arr) => {
@@ -503,7 +511,7 @@ function buildHollowWave(encounterType, zoneStage, raidBoss, dungeonConfig, subS
   const stageAtk = Math.round(35 * Math.pow(1.24, zoneStage - 1));
   const weakForZone = ELEMENT_CYCLE[(zoneStage - 1) % ELEMENT_CYCLE.length];
   const mIdx = (offset) => String(Math.min(50, Math.max(1, zoneStage * 3 + offset))).padStart(2, '0');
-  const hasZoneBoss = normalizedZone === 10;
+  const hasZoneBoss = forceZoneBoss || normalizedZone === 10;
 
   const makeZoneGuard = (idx, name, imgNum, el, weak, hpRatio, spdBonus, atkMult = 0.58) => ({
     uid: `enemy_zone_${zoneStage}_m${idx}`,
@@ -782,6 +790,7 @@ export function initCombatSession({
   zoneStage = 1,
   subStage = 1,
   usedZone1Ids = [],
+  carriedHpRatios = null,
   carriedLoot = null,
   raidBoss = null,
   dungeonConfig = null,
@@ -789,6 +798,7 @@ export function initCombatSession({
   getTotalPower,
   synergy = { bossDamageMultiplier: 1, expMultiplier: 1, dropMultiplier: 1 },
   isDemo = false,
+  isDailyBossBounty = false,
 }) {
   const terrainKey = ((Math.max(1, zoneStage) - 1) % 10) + 1;
   const baseTerrain = ZONE_TERRAINS[terrainKey] || ZONE_TERRAINS[1];
@@ -803,7 +813,10 @@ export function initCombatSession({
     const m = u.equippedMask ? enrichMaskStats(u.equippedMask) : null;
     const rawPower = getTotalPower ? getTotalPower(u) : u.baseAtk || 35;
     const maxHp = Math.max(380, Math.round(rawPower * 8.2 + u.level * 18));
-    const currentHpRatio = Math.max(0.28, (u.hp ?? 100) / 100);
+    const carriedHpRatio = Number.isFinite(carriedHpRatios?.[u.id])
+      ? Math.min(1, Math.max(0, carriedHpRatios[u.id]))
+      : null;
+    const currentHpRatio = carriedHpRatio ?? Math.max(0.28, (u.hp ?? 100) / 100);
     const element = inferUnitElement(u, w);
 
     return {
@@ -823,7 +836,11 @@ export function initCombatSession({
       atk: Math.max(28, Math.round(rawPower * 1.18)),
       def: Math.round(14 + u.level * 1.2),
       speed: u.speed,
-      hp: Math.max(80, Math.round(maxHp * currentHpRatio)),
+      hp: carriedHpRatio === null
+        ? Math.max(80, Math.round(maxHp * currentHpRatio))
+        : carriedHpRatio === 0
+          ? 0
+          : Math.max(1, Math.round(maxHp * currentHpRatio)),
       maxHp,
       atb: 0,
       rage: idx === 0 ? 75 : 40 + idx * 10,
@@ -846,7 +863,15 @@ export function initCombatSession({
     };
   });
 
-  const enemies = buildHollowWave(encounterType, zoneStage, raidBoss, dungeonConfig, normalizedSubStage, usedZone1Ids);
+  const enemies = buildHollowWave(
+    encounterType,
+    zoneStage,
+    raidBoss,
+    dungeonConfig,
+    normalizedSubStage,
+    usedZone1Ids,
+    isDailyBossBounty
+  );
   const primaryBoss = getPrimaryBoss(enemies);
   const nextUsedZone1Ids = encounterType === 'zone' && zoneStage >= 1 && zoneStage <= 3
     ? Array.from(new Set([...(usedZone1Ids || []), ...enemies.filter((e) => !e.isBoss && e.sourceId).map((e) => e.sourceId)]))
@@ -862,6 +887,7 @@ export function initCombatSession({
     stageLoot: null,
     totalLoot: mergeCombatLoot(carriedLoot),
     isDemo,
+    isDailyBossBounty,
     raidBossId: raidBoss?.id || null,
     mode: 'auto', // Auto-battle only
     speedMult, // 1 | 2 | 3

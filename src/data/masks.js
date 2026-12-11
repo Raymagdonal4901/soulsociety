@@ -1,16 +1,18 @@
 import { MASK_GEOMETRY } from '../utils/pixelMask';
+import { CHARACTER_POOL } from './characters';
+import { getThaiCharacterName } from './thaiCharacterNames';
 
-// พูลหน้ากากฮอลโลว์ / ไวเซิร์ด 50 แบบจากภาพคอลเลกชันใหม่ (ระดับ C, B, A, S, SS, UR — สวมใส่ได้เฉพาะ ยมทูต และ หัวหน้าหน่วย เท่านั้น)
+// หน้ากากประจำตัว 50 แบบของยมทูต และ 15 แบบของหัวหน้าหน่วย
 export const MASK_RARITY_WEIGHTS = [
-  { rarity: 'C', label: 'ระดับ C', tierName: 'Common', weight: 40, color: 'text-slate-300 border-slate-500' },
-  { rarity: 'B', label: 'ระดับ B', tierName: 'Rare', weight: 28, color: 'text-sky-400 border-sky-500' },
+  { rarity: 'C', label: 'ระดับ C', tierName: 'Common', weight: 40, color: 'text-emerald-300 border-emerald-500' },
+  { rarity: 'B', label: 'ระดับ B', tierName: 'Rare', weight: 28, color: 'text-sky-300 border-sky-500' },
   { rarity: 'A', label: 'ระดับ A', tierName: 'Advanced', weight: 16, color: 'text-purple-400 border-purple-500' },
   { rarity: 'S', label: 'ระดับ S', tierName: 'Superior', weight: 9, color: 'text-amber-400 border-amber-400' },
   { rarity: 'SS', label: 'ระดับ SS', tierName: 'Legendary', weight: 5, color: 'text-rose-400 border-rose-500' },
   { rarity: 'UR', label: 'ระดับ UR', tierName: 'Ultimate', weight: 2, color: 'text-fuchsia-300 border-fuchsia-400' },
 ];
 
-export const MASK_POOL = [
+const REAPER_MASK_POOL = [
   // Row 1: #1 - #10
   { id: 1, ownerId: 1, ownerName: 'Asuka Jin', ownerSquad: 'หน่วยที่ 1', name: 'หน้ากากฮอลโลว์เพลิงโลหิต', style: 'ไวเซิร์ดแถบแดง', rarity: 'C', bonusAtk: 18, image: '/masks/mask_01.png' },
   { id: 2, ownerId: 2, ownerName: 'Kazeno Sora', ownerSquad: 'หน่วยที่ 4', name: 'หน้ากากปีศาจเขาทองคำ', style: 'อสูรเขาคู่เนตรทอง', rarity: 'S', bonusAtk: 92, image: '/masks/mask_02.png' },
@@ -72,15 +74,43 @@ export const MASK_POOL = [
   { id: 50, ownerId: 50, ownerName: 'Enma Ashura', ownerSquad: 'หน่วยที่ 1', name: 'หน้ากากราชันย์อสูรวาสโตเนตรโลหิต', style: 'Ultimate Overlord', rarity: 'UR', bonusAtk: 265, image: '/masks/mask_50.png' },
 ];
 
+const LOCALIZED_REAPER_MASK_POOL = REAPER_MASK_POOL.map((mask) => ({
+  ...mask,
+  ownerNameEn: mask.ownerName,
+  ownerName: getThaiCharacterName(mask.ownerName),
+}));
+
+const CAPTAIN_MASK_POOL = CHARACTER_POOL.map((captain, index) => {
+  const baseMask = LOCALIZED_REAPER_MASK_POOL[index];
+  return {
+    ...baseMask,
+    id: REAPER_MASK_POOL.length + index + 1,
+    ownerId: captain.id,
+    ownerFaction: 'captain',
+    ownerName: captain.name,
+    ownerNameEn: captain.nameEn,
+    ownerSquad: captain.squad,
+    name: `หน้ากากประจำตัว ${captain.name}`,
+    rarity: captain.rarity,
+  };
+});
+
+export const MASK_POOL = [...LOCALIZED_REAPER_MASK_POOL, ...CAPTAIN_MASK_POOL];
+
 export function canUnitEquipMask(unit, mask = null) {
   if (!unit) return false;
   const isEligible = unit.isModular || unit.faction === 'reaper' || unit.faction === 'captain';
   if (!isEligible) return false;
   if (!mask) return true;
   if (unit.isModular) return true;
+  const ownerFaction = mask.ownerFaction || 'reaper';
   const ownerId = Number(mask.ownerId ?? mask.id);
   const unitId = Number(unit.templateId ?? unit.id);
-  return unitId === ownerId || unit.name === mask.ownerName;
+  const unitNameEn = unit.nameEn || unit.name;
+  const ownerNameEn = mask.ownerNameEn || mask.ownerName;
+  return ownerFaction === unit.faction && (
+    unitId === ownerId || unitNameEn === ownerNameEn || unit.name === mask.ownerName
+  );
 }
 
 // พิกัดกึ่งกลางใบหน้าและแนวสายตาที่วัดจริงจากสไปรท์ 128x128 ของแต่ละตัวละคร [cx, cy]
