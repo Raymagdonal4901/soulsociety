@@ -158,15 +158,15 @@ export function isHuecoBlockedTile(gx, gy) {
 
 // บอสเอสปาด้า & ผู้พิทักษ์ระดับสูง 10 ตัว ประจำฮูเอโกมุนโด้ (ร่างปลดปล่อยที่ 2)
 const HUECO_BOSS_TEMPLATES = [
-  { id: 1, name: 'ยามี่ ริยัลโก (Espada #10)', tier: 'Epic', lv: 70, image: '/arrancars/arrancar_04_r2.png', gx: 23.5, gy: 32.5 },
-  { id: 2, name: 'อาร์โรนีโร่ (Espada #9)', tier: 'Epic', lv: 74, image: '/arrancars/arrancar_16_r2.png', gx: 15.0, gy: 31.0 },
-  { id: 3, name: 'ซาเอลอพอร์โร่ กรานซ์ (Espada #8)', tier: 'Epic', lv: 78, image: '/arrancars/arrancar_10_r2.png', gx: 14.2, gy: 21.8 },
-  { id: 4, name: 'โซมารี รูรูซ์ (Espada #7)', tier: 'Epic', lv: 82, image: '/arrancars/arrancar_17_r2.png', gx: 31.0, gy: 17.5 },
-  { id: 5, name: 'กริมจอว์ แจ็กเกอร์แจ็ค (Segunda)', tier: 'SSR', lv: 85, image: '/arrancars/arrancar_07_r2.png', gx: 23.5, gy: 29.0 },
-  { id: 6, name: 'นอยโทร่า จิลก้า (Segunda)', tier: 'SSR', lv: 88, image: '/arrancars/arrancar_05_r2.png', gx: 26.8, gy: 24.5 },
-  { id: 7, name: 'เทียร์ ฮาริเบล (Segunda)', tier: 'SSR', lv: 91, image: '/arrancars/arrancar_08_r2.png', gx: 32.0, gy: 26.5 },
-  { id: 8, name: 'เนลเลียล ทู โอเดลชูแวงค์ (Segunda)', tier: 'SSR', lv: 94, image: '/arrancars/arrancar_13_r2.png', gx: 19.8, gy: 13.5 },
-  { id: 9, name: 'อุลคิโอร่า ซิเฟอร์ (Segunda Etapa)', tier: 'UR', lv: 97, image: '/arrancars/arrancar_01_r2.png', gx: 23.5, gy: 24.8 },
+  { id: 1, name: 'กอร์กอน ไททัน (Espada #10)', tier: 'Epic', lv: 70, image: '/arrancars/arrancar_04_r2.png', gx: 23.5, gy: 32.5 },
+  { id: 2, name: 'กลอตตอน แคนนอน (Espada #9)', tier: 'Epic', lv: 74, image: '/arrancars/arrancar_16_r2.png', gx: 15.0, gy: 31.0 },
+  { id: 3, name: 'อัลเคมิสต์ โรซา (Espada #8)', tier: 'Epic', lv: 78, image: '/arrancars/arrancar_10_r2.png', gx: 14.2, gy: 21.8 },
+  { id: 4, name: 'โอคูลัส ธอร์น (Espada #7)', tier: 'Epic', lv: 82, image: '/arrancars/arrancar_17_r2.png', gx: 31.0, gy: 17.5 },
+  { id: 5, name: 'พันเทรา อาซูล (Segunda)', tier: 'SSR', lv: 85, image: '/arrancars/arrancar_07_r2.png', gx: 23.5, gy: 29.0 },
+  { id: 6, name: 'มาลาคอร์ แมนทิส (Segunda)', tier: 'SSR', lv: 88, image: '/arrancars/arrancar_05_r2.png', gx: 26.8, gy: 24.5 },
+  { id: 7, name: 'อควีลา มาริน (Segunda)', tier: 'SSR', lv: 91, image: '/arrancars/arrancar_08_r2.png', gx: 32.0, gy: 26.5 },
+  { id: 8, name: 'เซนทอร์ เนล (Segunda)', tier: 'SSR', lv: 94, image: '/arrancars/arrancar_13_r2.png', gx: 19.8, gy: 13.5 },
+  { id: 9, name: 'เวสเปอร์ แคลัม (Segunda Etapa)', tier: 'UR', lv: 97, image: '/arrancars/arrancar_01_r2.png', gx: 23.5, gy: 24.8 },
   { id: 10, name: 'จอมราชันย์แห่งลาสโนเชส (FINAL HUECO)', tier: 'UR', lv: 99, image: '/arrancars/arrancar_02_r2.png', gx: 29.0, gy: 15.0 },
 ];
 

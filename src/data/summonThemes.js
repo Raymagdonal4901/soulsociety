@@ -5,7 +5,7 @@ const RAW_SS_UR_SUMMON_THEMES = {
   // === ระดับ UR (4 ตัวละคร) ===
   1: {
     id: 1,
-    name: 'Ulquiorra Cifer',
+    name: 'Vesper Caelum',
     rarity: 'UR',
     motif: 'emerald_moon_wings',
     kanjiTitle: '黒翼大魔',
@@ -21,7 +21,7 @@ const RAW_SS_UR_SUMMON_THEMES = {
   },
   7: {
     id: 7,
-    name: 'Grimmjow Jaegerjaquez',
+    name: 'Pantera Azul',
     rarity: 'UR',
     motif: 'panther_claw_cero',
     kanjiTitle: '豹王',
@@ -37,7 +37,7 @@ const RAW_SS_UR_SUMMON_THEMES = {
   },
   8: {
     id: 8,
-    name: 'Tier Harribel',
+    name: 'Aquila Marin',
     rarity: 'UR',
     motif: 'ocean_maelstrom',
     kanjiTitle: '皇鮫后',
@@ -53,7 +53,7 @@ const RAW_SS_UR_SUMMON_THEMES = {
   },
   13: {
     id: 13,
-    name: 'Nelliel Tu',
+    name: 'Centaur Nell',
     rarity: 'UR',
     motif: 'emerald_lance_spiral',
     kanjiTitle: '羚騎士',
@@ -71,7 +71,7 @@ const RAW_SS_UR_SUMMON_THEMES = {
   // === ระดับ SS (6 ตัวละคร) ===
   2: {
     id: 2,
-    name: 'Shiro Cifer',
+    name: 'Shiro Vesper',
     rarity: 'SS',
     motif: 'glacial_crystals',
     kanjiTitle: '氷翼絶零',
@@ -87,7 +87,7 @@ const RAW_SS_UR_SUMMON_THEMES = {
   },
   5: {
     id: 5,
-    name: 'Nnoitra Gilga',
+    name: 'Malakor Mantis',
     rarity: 'SS',
     motif: 'amethyst_scythes',
     kanjiTitle: '聖哭螳螂',
@@ -103,7 +103,7 @@ const RAW_SS_UR_SUMMON_THEMES = {
   },
   10: {
     id: 10,
-    name: 'Szayelaporro Granz',
+    name: 'Alchemist Rosa',
     rarity: 'SS',
     motif: 'crimson_petals',
     kanjiTitle: '邪淫妃',
@@ -119,7 +119,7 @@ const RAW_SS_UR_SUMMON_THEMES = {
   },
   18: {
     id: 18,
-    name: 'Rudbornn Chelute',
+    name: 'Arbola Skell',
     rarity: 'SS',
     motif: 'skull_legion',
     kanjiTitle: '髑髏樹',
@@ -151,7 +151,7 @@ const RAW_SS_UR_SUMMON_THEMES = {
   },
   30: {
     id: 30,
-    name: 'Coyote Starrk',
+    name: 'Solitario Lobo',
     rarity: 'SS',
     motif: 'wolf_cero_barrage',
     kanjiTitle: '群狼',

@@ -309,7 +309,7 @@ export const ZONE1_BOSS = {
 };
 
 export const ZONE1_ENEMY_POOL = [
-  { id: 'z1_01', name: 'ชินจิโร่', rarity: 'SS', element: 'fire', weakElement: 'ice', image: '/monsters/zone1/unit_01.png' },
+  { id: 'z1_01', name: 'อากิระ', rarity: 'SS', element: 'fire', weakElement: 'ice', image: '/monsters/zone1/unit_01.png' },
   { id: 'z1_02', name: 'เซนระ', rarity: 'SS', element: 'shadow', weakElement: 'lightning', image: '/monsters/zone1/unit_02.png' },
   { id: 'z1_03', name: 'เร็นจู', rarity: 'SS', element: 'lightning', weakElement: 'shadow', image: '/monsters/zone1/unit_03.png' },
   { id: 'z1_04', name: 'คาเกะโตะ', rarity: 'S', element: 'shadow', weakElement: 'fire', image: '/monsters/zone1/unit_04.png' },

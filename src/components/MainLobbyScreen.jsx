@@ -45,10 +45,10 @@ import {
 } from './PixelIcons';
 
 const SERVER_NOTICES = [
-  'คุณ Luzian อัญเชิญได้ Ulquiorra [UR] จากประตูเซ็นไกมง!',
-  'คุณ Byakuya ตีบวก [เซ็มบงซากุระ] สู่ระดับ +10 สำเร็จ!',
-  'คุณ Grimmjow ชนะต่อเนื่อง 10 นัดในลานประลอง 5v5!',
-  'กิลด์ตระกูลคุจิกิ ปราบ [เมโนส กรันเด้] สำเร็จ!',
+  'คุณ Luzian อัญเชิญได้ Vesper Caelum [UR] จากประตูเซ็นไกมง!',
+  'คุณ Senkage ตีบวก [เงาซากุระพันเล่ม] สู่ระดับ +10 สำเร็จ!',
+  'คุณ Pantera ชนะต่อเนื่อง 10 นัดในลานประลอง 5v5!',
+  'กิลด์ตระกูลเซ็นคาเงะ ปราบ [เมโนส กรันเด้] สำเร็จ!',
 ];
 
 const WORLD_MAP_HOTSPOTS = [
@@ -1820,10 +1820,10 @@ export function MainLobbyScreen({
             </div>
             <div className="space-y-2 max-h-[180px] overflow-y-auto text-xs font-pixel">
               <div className="pixel-slot p-2">
-                <span className="text-amber-400 font-bold">[Luzian]:</span> ใครมีหน้ากากกริมจอว์ขายบ้าง?
+                <span className="text-amber-400 font-bold">[Luzian]:</span> ใครมีหน้ากากวาสโตขายบ้าง?
               </div>
               <div className="pixel-slot p-2">
-                <span className="text-cyan-400 font-bold">[Byakuya]:</span> กิลด์หน่วย 6 เปิดรับสมาชิกครับ
+                <span className="text-cyan-400 font-bold">[Senkage]:</span> กิลด์หน่วย 6 เปิดรับสมาชิกครับ
               </div>
             </div>
           </div>

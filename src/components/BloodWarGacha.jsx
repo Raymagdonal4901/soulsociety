@@ -35,10 +35,10 @@ const FACTION_PILLS = [
 ];
 
 const FEATURED_PREVIEWS = [
-  { src: '/arrancars/arrancar_01.png', rarity: 'UR', label: 'Ulquiorra' },
-  { src: '/arrancars/arrancar_07.png', rarity: 'UR', label: 'Grimmjow' },
-  { src: '/arrancars/arrancar_30.png', rarity: 'SS', label: 'Starrk' },
-  { src: '/captains/captain_11.png', rarity: 'S', label: 'Yamamoto' },
+  { src: '/arrancars/arrancar_01.png', rarity: 'UR', label: 'Vesper' },
+  { src: '/arrancars/arrancar_07.png', rarity: 'UR', label: 'Pantera' },
+  { src: '/arrancars/arrancar_30.png', rarity: 'SS', label: 'Lobo' },
+  { src: '/captains/captain_11.png', rarity: 'S', label: 'Enkaku' },
   { src: '/reapers/reaper_07.png', rarity: 'B', label: 'Kaen' },
 ];
 

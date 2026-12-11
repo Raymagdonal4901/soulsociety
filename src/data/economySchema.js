@@ -108,7 +108,7 @@ export const FUSION_RULES = {
 
 export const GUARD_DIVISIONS = [
   { id: 'div_11', name: 'หน่วยที่ 11 • กองรบทะลวงฟัน', bonusLabel: '+12% ดาเมจบอสกิลด์', taxShare: 1.08 },
-  { id: 'div_06', name: 'หน่วยที่ 6 • ตระกูลคุจิกิ', bonusLabel: '+10% รางวัล $SOUL ลาดตระเวน', taxShare: 1.05 },
+  { id: 'div_06', name: 'หน่วยที่ 6 • ตระกูลขุนนางเซ็นคาเงะ', bonusLabel: '+10% รางวัล $SOUL ลาดตระเวน', taxShare: 1.05 },
   { id: 'div_12', name: 'หน่วยที่ 12 • กองวิจัยวิญญาณ', bonusLabel: '+12% วัตถุดิบคราฟต์', taxShare: 1.06 },
 ];
 
@@ -124,17 +124,16 @@ export const INITIAL_MARKET_LISTINGS = [
   {
     id: 'mkt_seed_1',
     itemType: 'unit',
-    sellerName: 'Kuchiki_Byakuya.sol',
+    sellerName: 'Senkage_Kuro.sol',
     priceSoul: 380,
     rarity: 'SS',
-    title: 'โคโยเต้ สตาร์ค [SS]',
+    title: 'Solitario Lobo [SS]',
     subtitle: 'เอสปาด้า #1 • เซกุนด้า เอตาป้า พร้อมรบ',
     image: '/arrancars/arrancar_30.png',
     payload: {
       faction: 'arrancar',
       templateId: 30,
-      name: 'โคโยเต้ สตาร์ค',
-      nameEn: 'Coyote Starrk',
+      name: 'Solitario Lobo',
       squad: 'เอสปาด้า #1',
       rarity: 'SS',
       baseAtk: 105,
@@ -149,7 +148,7 @@ export const INITIAL_MARKET_LISTINGS = [
   {
     id: 'mkt_seed_2',
     itemType: 'weapon',
-    sellerName: 'Urahara_Shop.sol',
+    sellerName: 'Kawasemi_Shop.sol',
     priceSoul: 210,
     rarity: 'SSR',
     title: 'เรียวจิน จักกะ +4 (เพลิง)',
@@ -170,7 +169,7 @@ export const INITIAL_MARKET_LISTINGS = [
   {
     id: 'mkt_seed_3',
     itemType: 'mask',
-    sellerName: 'Hirako_Shinji.sol',
+    sellerName: 'Kurokaze_Shin.sol',
     priceSoul: 240,
     rarity: 'SS',
     title: 'หน้ากากมงกุฎปีกมังกร',

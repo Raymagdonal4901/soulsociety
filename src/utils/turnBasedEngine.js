@@ -54,11 +54,11 @@ function inferRoleLabel(unit) {
  * สร้างทีมจำลอง 5 ตัวละคร (ผสมยมทูต + หัวหน้าหน่วย + อารันคาร์) พร้อมใช้งานทันที
  */
 export function createDemoFiveUnitSquad() {
-  const cap1 = CHARACTER_POOL.find((c) => c.id === 11) || CHARACTER_POOL[0]; // Yamamoto Jin (S)
-  const cap2 = CHARACTER_POOL.find((c) => c.id === 1) || CHARACTER_POOL[1]; // Zaraki Raiden (A)
-  const reap1 = REAPER_POOL.find((r) => r.id === 7) || REAPER_POOL[0]; // Kurosaki Kaen (B)
-  const arr1 = ARRANCAR_POOL.find((a) => a.id === 1) || ARRANCAR_POOL[0]; // Ulquiorra Cifer (UR)
-  const arr2 = ARRANCAR_POOL.find((a) => a.id === 7) || ARRANCAR_POOL[6]; // Grimmjow Jaegerjaquez (UR)
+  const cap1 = CHARACTER_POOL.find((c) => c.id === 11) || CHARACTER_POOL[0]; // Enkaku Genji (S)
+  const cap2 = CHARACTER_POOL.find((c) => c.id === 1) || CHARACTER_POOL[1]; // Ryuuzaki Raiga (A)
+  const reap1 = REAPER_POOL.find((r) => r.id === 7) || REAPER_POOL[0]; // Gouen Kaen (B)
+  const arr1 = ARRANCAR_POOL.find((a) => a.id === 1) || ARRANCAR_POOL[0]; // Vesper Caelum (UR)
+  const arr2 = ARRANCAR_POOL.find((a) => a.id === 7) || ARRANCAR_POOL[6]; // Pantera Azul (UR)
 
   const wpn1 = WEAPON_POOL.find((w) => w.signatureOwnerId === 11) || WEAPON_POOL[10];
   const wpn2 = WEAPON_POOL.find((w) => w.signatureOwnerId === 1) || WEAPON_POOL[0];

@@ -209,9 +209,9 @@ export function SeireiteiBuildingModal({
   // Division 9 state (PvP Arena)
   const [pvpRankPoints, setPvpRankPoints] = useState(1480);
   const [pvpOpponent] = useState({
-    name: 'กัปตันเคียวราคุ',
+    name: 'กัปตันคาเซมารุ',
     rp: 1475,
-    team: ['Aizen', 'Grimmjow', 'Ulquiorra', 'Hitsugaya', 'Yamamoto'],
+    team: ['Kurokaze', 'Pantera', 'Vesper', 'Yukimori', 'Enkaku'],
   });
   const [pvpLog, setPvpLog] = useState('');
 
@@ -1397,7 +1397,7 @@ export function SeireiteiBuildingModal({
                   <div className="flex items-center gap-2.5">
                     <PixelGuildIcon className="w-7 h-7 shrink-0" />
                     <div>
-                      <div className="text-sm font-black text-amber-300">สมาพันธ์ขุนนางคุจิกิ</div>
+                      <div className="text-sm font-black text-amber-300">สมาพันธ์ขุนนางเซ็นคาเงะ</div>
                       <div className="text-[11px] text-slate-400">บัฟสเตตัสกิลด์ถาวร</div>
                     </div>
                   </div>

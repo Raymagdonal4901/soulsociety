@@ -19,7 +19,7 @@ export const SKIN_TONES = [
 ];
 
 export const HAIR_STYLES = [
-  { id: 'zaraki_spiky', name: 'หนามแหลมซาราคิ' },
+  { id: 'zaraki_spiky', name: 'หนามแหลมเรียวซากิ' },
   { id: 'ichigo_wild', name: 'ผมตั้งชี้ดุดัน' },
   { id: 'byakuya_long', name: 'ผมยาวขุนนาง' },
   { id: 'hitsugaya_spike', name: 'ผมสั้นแหลมเฉียง' },
@@ -30,7 +30,7 @@ export const HAIR_STYLES = [
 ];
 
 export const HAIR_COLORS = [
-  { id: 'charcoal', name: 'ดำอมม่วง (ซาราคิ)', base: '#343242', shadow: '#1f1d2b', highlight: '#57546e' },
+  { id: 'charcoal', name: 'ดำอมม่วง (เรียวซากิ)', base: '#343242', shadow: '#1f1d2b', highlight: '#57546e' },
   { id: 'jet_black', name: 'ดำสนิท', base: '#252736', shadow: '#131520', highlight: '#454961' },
   { id: 'snow_white', name: 'ขาวเงิน', base: '#e2e8f0', shadow: '#94a3b8', highlight: '#ffffff' },
   { id: 'orange_flame', name: 'ส้มเพลิง', base: '#f97316', shadow: '#c2410c', highlight: '#fdba74' },
@@ -43,7 +43,7 @@ export const HAIR_COLORS = [
 ];
 
 export const EYE_STYLES = [
-  { id: 'fierce', name: 'คมดุ (ซาราคิ)' },
+  { id: 'fierce', name: 'คมดุ (นักรบคลั่ง)' },
   { id: 'calm', name: 'นิ่งสงบ' },
   { id: 'sharp', name: 'เฉียงเจ้าเล่ห์' },
   { id: 'bright', name: 'กลมโตสดใส' },
@@ -71,7 +71,7 @@ export const FACE_MARKS = [
 
 export const OUTFIT_STYLES = [
   { id: 'captain_haori', name: 'ฮาโอริหัวหน้าหน่วย (แขนยาว)' },
-  { id: 'zaraki_torn', name: 'ฮาโอริชายขาด (ซาราคิ)' },
+  { id: 'zaraki_torn', name: 'ฮาโอริชายขาด (นักรบคลั่ง)' },
   { id: 'shihakusho', name: 'ชิฮาคุโชยมทูตมาตรฐาน' },
   { id: 'stealth_vest', name: 'ชุดหน่วยลับแขนกุด' },
   { id: 'noble_scarf', name: 'ผ้าพันคอขุนนางกิ๊นเรย์' },
@@ -98,7 +98,7 @@ export const SASH_COLORS = [
 
 export const MODULAR_SWORD_STYLES = [
   { id: 'katana', name: 'คาตานะมาตรฐาน', bonusAtk: 30, effectColor: '#38bdf8' },
-  { id: 'nodachi', name: 'ดาบใหญ่ซาราคิ', bonusAtk: 45, effectColor: '#a855f7' },
+  { id: 'nodachi', name: 'ดาบใหญ่เรียวซากิ', bonusAtk: 45, effectColor: '#a855f7' },
   { id: 'crimson_blade', name: 'ดาบเพลิงชาด', bonusAtk: 48, effectColor: '#ef4444' },
   { id: 'ice_katana', name: 'ดาบเหมันต์', bonusAtk: 42, effectColor: '#67e8f9' },
   { id: 'obsidian_edge', name: 'ดาบจันทราทมิฬ', bonusAtk: 52, effectColor: '#f43f5e' },
@@ -126,7 +126,7 @@ export const DEFAULT_MODULAR_CONFIG = {
 const RAW_MODULAR_PRESETS = [
   {
     id: 'zaraki',
-    name: 'Zaraki Raiden',
+    name: 'Ryuuzaki Raiga',
     squad: 'หน่วยที่ 11',
     rarity: 'A',
     recommendedWeaponId: 1,
@@ -149,7 +149,7 @@ const RAW_MODULAR_PRESETS = [
   },
   {
     id: 'vizard',
-    name: 'Kurosaki Vizard',
+    name: 'Asuka Vizard',
     squad: 'หน่วยพิเศษไวเซิร์ด',
     rarity: 'S',
     recommendedWeaponId: 15,
@@ -172,7 +172,7 @@ const RAW_MODULAR_PRESETS = [
   },
   {
     id: 'kuchiki',
-    name: 'Kuchiki Senbon',
+    name: 'Senkage Sakura',
     squad: 'หน่วยที่ 6',
     rarity: 'S',
     recommendedWeaponId: 13,
@@ -195,7 +195,7 @@ const RAW_MODULAR_PRESETS = [
   },
   {
     id: 'frost',
-    name: 'Hitsugaya Shiro',
+    name: 'Yukimori Shiro',
     squad: 'หน่วยที่ 10',
     rarity: 'A',
     recommendedWeaponId: 12,
@@ -218,7 +218,7 @@ const RAW_MODULAR_PRESETS = [
   },
   {
     id: 'stealth',
-    name: 'Soifon Shadow',
+    name: 'Kawasemi Shadow',
     squad: 'หน่วยที่ 2 (หน่วยลับ)',
     rarity: 'A',
     recommendedWeaponId: 10,
@@ -314,7 +314,7 @@ function getColors(config) {
 function drawBackLayer(config) {
   const { hair, outfit } = getColors(config);
   return makeLayerCanvas(({ rect, hline }) => {
-    // ผมด้านหลังยาว (สำหรับทรงซาราคิ / เบียคุยะ / บ๊อบ)
+    // ผมด้านหลังยาว (สำหรับทรงเรียวซากิ / เซ็นคาเงะ / บ๊อบ)
     if (config.hairStyle === 'zaraki_spiky') {
       hline(21, 39, 13, hair.shadow);
       hline(19, 41, 15, hair.shadow);
@@ -441,7 +441,7 @@ function drawTorsoLayer(config) {
         px(36, 47, outfit.trim);
         px(38, 47, outfit.trim);
       } else if (style === 'zaraki_torn') {
-        // ชายขาดหยักแบบซาราคิ
+        // ชายขาดหยักแบบนักรบคลั่ง
         px(21, 49, outfit.trim);
         px(23, 50, outfit.main);
         px(25, 49, outfit.shadow);
@@ -574,7 +574,7 @@ function drawHeadLayer(config) {
       rect(27, 21, 2, 3, eye.hex);
       px(27, 21, eye.light);
       hline(26, 28, 20, '#181822');
-      // ผ้าปิดตาขวา (สไตล์ซาราคิ)
+      // ผ้าปิดตาขวา (สไตล์นักรบคลั่ง)
       rect(31, 20, 5, 4, '#1e293b');
       rect(32, 21, 3, 2, '#0f172a');
       px(35, 19, '#334155');
@@ -615,7 +615,7 @@ function drawHeadLayer(config) {
     // ทรงผม (วาดครอบหน้าผากและด้านข้าง)
     const hs = config.hairStyle;
     if (hs === 'zaraki_spiky') {
-      // หนามแหลมตั้งสูงทรงซาราคิ (เหมือนในภาพตัวอย่าง)
+      // หนามแหลมตั้งสูงทรงเรียวซากิ (เหมือนในภาพตัวอย่าง)
       rect(23, 12, 14, 6, hair.base);
       // หนามแหลมบนหัว 5 ยอด
       rect(22, 9, 3, 4, hair.base);
@@ -632,7 +632,7 @@ function drawHeadLayer(config) {
       rect(18, 16, 4, 3, hair.shadow);
       rect(37, 14, 4, 3, hair.base);
       rect(38, 17, 4, 3, hair.shadow);
-      // ปอยผมตกหน้าผากแบบซาราคิ
+      // ปอยผมตกหน้าผากแบบเรียวซากิ
       px(26, 17, hair.base);
       px(26, 18, hair.shadow);
       px(27, 19, hair.shadow);

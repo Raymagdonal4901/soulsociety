@@ -423,9 +423,9 @@ export function CoreLoopHub({
             </h4>
             {[
               { name: 'ทีมของคุณ (Player)', dmg: raidState.playerDamage, you: true },
-              { name: 'Kurosaki_Ichigo.sol', dmg: Math.round(raidState.npcTotalDamage * 0.44) },
-              { name: 'Zaraki_Kenpachi.sol', dmg: Math.round(raidState.npcTotalDamage * 0.32) },
-              { name: 'Hitsugaya_Toshiro.sol', dmg: Math.round(raidState.npcTotalDamage * 0.24) },
+              { name: 'Asuka_Jin.sol', dmg: Math.round(raidState.npcTotalDamage * 0.44) },
+              { name: 'Ryuuzaki_Raiga.sol', dmg: Math.round(raidState.npcTotalDamage * 0.32) },
+              { name: 'Yukimori_Haku.sol', dmg: Math.round(raidState.npcTotalDamage * 0.24) },
             ]
               .sort((a, b) => b.dmg - a.dmg)
               .map((row, i) => (
