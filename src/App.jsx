@@ -12,95 +12,113 @@ import { ARRANCAR_POOL } from './data/arrancars';
 import { WEAPON_POOL, resolveWeaponDisplay } from './data/weapons';
 import { MASK_POOL } from './data/masks';
 import { rollUnifiedSummonBatch } from './data/rarityEffects';
-import { calculateTeamSynergy, computeEffectiveCombatPower, getElementMeta } from './utils/gameEconomy';
+import { INITIAL_RESOURCES } from './data/economySchema';
+import { calculateTeamSynergy, computeEffectiveCombatPower } from './utils/gameEconomy';
 import { initCombatSession } from './utils/turnBasedEngine';
 import { useRealtimeMarket } from './hooks/useRealtimeMarket';
+import { createDefaultKidoScrollInstance } from './utils/kidoScrolls';
+import { KidoScrollInventoryModal } from './components/KidoScrollInventoryModal';
 
 export default function App() {
-  const [tokens, setTokens] = useState(650);
+  const [tokens, setTokens] = useState(1250);
   const [burnedTotalSoul, setBurnedTotalSoul] = useState(0);
-  const [resources, setResources] = useState({
-    soulShard: 80,
-    reishiOre: 45,
-    hollowCore: 8,
-    hellTicket: 3,
-    protectionScroll: 3,
-  });
+  const [resources, setResources] = useState({ ...INITIAL_RESOURCES });
+  const [showKidoModal, setShowKidoModal] = useState(false);
 
-  // Initial roster (ใส่ยมทูตครบ 50 ตัวละครเพื่อเทสสวมหน้ากากประจำตัวของทุกคนได้ทันที)
+  const [kidoInventory] = useState(() => [
+    createDefaultKidoScrollInstance('hado_31', 1),
+    createDefaultKidoScrollInstance('bakudo_01', 1),
+    createDefaultKidoScrollInstance('sealing_03', 1),
+  ]);
+
+
+
+  // เริ่มต้นใหม่ด้วยทีมยมทูตฝึกหัดระดับ C จำนวน 3 ตัวละคร (จัดทีม 3/5 เพื่อเปิดช่องให้สุ่มเพิ่มได้อีก)
   const [allUnits, setAllUnits] = useState(() => {
-    const reapers = REAPER_POOL.map((r) => ({
-      ...r,
-      faction: 'reaper',
-      templateId: r.id,
-      instanceId: `u_reaper_${r.id}`,
-      level: 1,
-      exp: 0,
-      equippedWeaponId: null,
-      equippedMaskId: null,
-      equippedWeapon: null,
-      equippedMask: null,
-      isStaked: false,
-      injured: false,
-      kidoLevel: 1,
-    }));
-    const captain = {
-      ...CHARACTER_POOL[0],
-      faction: 'captain',
-      templateId: CHARACTER_POOL[0].id,
-      instanceId: 'u_init_captain_1',
-      level: 1,
-      exp: 0,
-      equippedWeaponId: null,
-      equippedMaskId: null,
-      equippedWeapon: null,
-      equippedMask: null,
-      isStaked: false,
-      injured: false,
-      kidoLevel: 1,
-    };
-    const arrancar = {
-      ...ARRANCAR_POOL[0],
-      faction: 'arrancar',
-      templateId: ARRANCAR_POOL[0].id,
-      instanceId: 'u_init_arrancar_1',
-      level: 1,
-      exp: 0,
-      equippedWeaponId: null,
-      equippedMaskId: null,
-      equippedWeapon: null,
-      equippedMask: null,
-      isStaked: false,
-      injured: false,
-      kidoLevel: 1,
-    };
-    // จัดให้ Touya Kori (reaper #3) สวมหน้ากากประจำตัว #3 ไว้เป็นตัวอย่างตอนเข้าเกม
-    const koriMask = MASK_POOL.find((m) => m.id === 3);
-    reapers[0] = {
-      ...reapers[0],
-      equippedMaskId: 'm_init_3',
-      equippedMask: koriMask || null,
-    };
-    return [reapers[0], reapers[1], captain, arrancar, reapers[2], ...reapers.slice(3)];
+    const starterIds = [1, 8, 10]; // Asuka Jin (HADO), Suzukaze Rin (BAKUDO), Mizunose Ren (KAIDO)
+    return starterIds
+      .map((id) => REAPER_POOL.find((r) => r.id === id))
+      .filter(Boolean)
+      .map((r) => ({
+        ...r,
+        faction: 'reaper',
+        templateId: r.id,
+        instanceId: `u_reaper_${r.id}`,
+        level: 1,
+        exp: 0,
+        equippedWeaponId: null,
+        equippedMaskId: null,
+        equippedWeapon: null,
+        equippedMask: null,
+        isStaked: false,
+        injured: false,
+        kidoLevel: 1,
+        meridianLevel: 0,
+      }));
   });
 
   const [weapons, setWeapons] = useState([
-    { ...WEAPON_POOL[0], instanceId: 'w_1', level: 1, upgradeLv: 1, bonusAtk: 24, rarity: 'B', equippedTo: null },
-    { ...WEAPON_POOL[1], instanceId: 'w_2', level: 1, upgradeLv: 2, bonusAtk: 45, rarity: 'A', equippedTo: null },
+    { ...WEAPON_POOL[0], instanceId: 'w_1', level: 1, upgradeLv: 1, bonusAtk: 28, baseBonusAtk: 24, refinementPity: 0, rarity: 'Common', equippedTo: null },
+    { ...WEAPON_POOL[0], instanceId: 'w_2', level: 0, upgradeLv: 0, bonusAtk: 24, baseBonusAtk: 24, refinementPity: 0, rarity: 'Common', equippedTo: null },
   ]);
 
-  // เพิ่มครบทั้ง 50 หน้ากากเข้าไปในคลังเพื่อใช้เทสระบบสวมใส่หน้ากากประจำตัว
+  // เพิ่มครบทั้ง 50 หน้ากากเข้าไปในคลังเพื่อใช้เทสระบบสวมใส่หน้ากากประจำตัว (ยังไม่สวมให้ใครตอนเริ่มต้น)
   const [masks, setMasks] = useState(() =>
     MASK_POOL.map((m, idx) => ({
       ...m,
       instanceId: `m_init_${m.id || idx + 1}`,
       level: 1,
+      maskLevel: 1,
+      maskExp: 0,
+      upgradeLv: 0,
+      baseBonusAtk: m.bonusAtk || 18,
+      jewels: [null, null, null],
+      refinementPity: 0,
       durability: 100,
-      equippedTo: m.id === 3 ? 'u_reaper_3' : null,
+      equippedTo: null,
     }))
   );
 
-  const [squadIds, setSquadIds] = useState(() => allUnits.slice(0, 5).map(u => u.instanceId));
+  const [teamState, setTeamState] = useState(() => {
+    const ids = allUnits.map((u) => u.instanceId);
+    return {
+      squadIds: ids,
+      squadSlotIds: [null, ids[1] || null, ids[0] || null, ids[2] || null, null],
+    };
+  });
+  const { squadIds, squadSlotIds } = teamState;
+
+  const setSquadIds = useCallback((updater) => {
+    setTeamState((prev) => {
+      const nextIds = typeof updater === 'function' ? updater(prev.squadIds) : updater;
+      const squadSet = new Set(nextIds);
+      const nextSlots = prev.squadSlotIds.map((id) => (id && squadSet.has(id) ? id : null));
+      const placed = new Set(nextSlots.filter(Boolean));
+      const preferredOrder = [2, 1, 3, 0, 4];
+      for (const id of nextIds) {
+        if (placed.has(id)) continue;
+        const emptyIdx = preferredOrder.find((slotIdx) => nextSlots[slotIdx] === null);
+        if (emptyIdx !== undefined) {
+          nextSlots[emptyIdx] = id;
+          placed.add(id);
+        }
+      }
+      return {
+        squadIds: nextIds,
+        squadSlotIds: nextSlots,
+      };
+    });
+  }, []);
+
+  const setSquadSlotIds = useCallback((updater) => {
+    setTeamState((prev) => {
+      const nextSlots = typeof updater === 'function' ? updater(prev.squadSlotIds) : updater;
+      return {
+        ...prev,
+        squadSlotIds: nextSlots,
+      };
+    });
+  }, []);
   const [currentView, setCurrentView] = useState('hub'); // 'hub', 'combat', 'gacha', 'patrol'
   
   // Patrol state
@@ -175,6 +193,7 @@ export default function App() {
         isStaked: false,
         injured: false,
         kidoLevel: payload.kidoLevel || 1,
+        meridianLevel: payload.meridianLevel || 0,
       };
       setAllUnits((prev) => [...prev, unitObj]);
     } else if (listing.itemType === 'weapon') {
@@ -246,7 +265,7 @@ export default function App() {
         [item.key]: Math.max(0, (prev[item.key] || 0) - qty),
       }));
     }
-  }, []);
+  }, [setSquadIds]);
 
   const buildMarketMetadata = useCallback((category, item, amount = 1) => {
     if (category === 'unit') {
@@ -382,7 +401,13 @@ export default function App() {
   const getTotalPower = (unit) => {
     return computeEffectiveCombatPower(
       unit,
-      (u) => (u.baseAtk || 25) + (u.equippedWeapon?.bonusAtk || 0)
+      (u) => {
+        const maskBonus =
+          u.equippedMask && (u.equippedMask.durability ?? 100) > 0
+            ? u.equippedMask.bonusAtk || 0
+            : 0;
+        return (u.baseAtk || 25) + (u.equippedWeapon?.bonusAtk || 0) + maskBonus;
+      }
     );
   };
 
@@ -401,21 +426,33 @@ export default function App() {
     if ((loot.soul || 0) > 0) {
       setTokens((t) => t + loot.soul);
     }
-    if (
-      (loot.soulShard || 0) > 0 ||
-      (loot.reishiOre || 0) > 0 ||
-      (loot.hollowCore || 0) > 0 ||
-      (loot.hellTicket || 0) > 0 ||
-      (loot.protectionScroll || 0) > 0
-    ) {
-      setResources((r) => ({
-        ...r,
-        soulShard: (r.soulShard || 0) + (loot.soulShard || 0),
-        reishiOre: (r.reishiOre || 0) + (loot.reishiOre || 0),
-        hollowCore: (r.hollowCore || 0) + (loot.hollowCore || 0),
-        hellTicket: (r.hellTicket || 0) + (loot.hellTicket || 0),
-        protectionScroll: (r.protectionScroll || 0) + (loot.protectionScroll || 0),
-      }));
+    const extraResourceKeys = [
+      'soulShard',
+      'windSpiritPowder',
+      'hollowWhiteShard',
+      'tatteredScripture',
+      'reishiOre',
+      'highReishiOre',
+      'highWindPowder',
+      'hollowCore',
+      'swordFragment',
+      'soulInk',
+      'highSoulInk',
+      'bossSoulCore',
+      'kingSoulCore',
+      'hellTicket',
+      'protectionScroll',
+    ];
+    if (extraResourceKeys.some((key) => (loot[key] || 0) > 0)) {
+      setResources((r) => {
+        const next = { ...r };
+        for (const key of extraResourceKeys) {
+          if ((loot[key] || 0) > 0) {
+            next[key] = (next[key] || 0) + loot[key];
+          }
+        }
+        return next;
+      });
     }
     if (loot.weapons?.length > 0) {
       setWeapons((prev) => [...prev, ...loot.weapons]);
@@ -572,6 +609,10 @@ export default function App() {
             setMasks={setMasks}
             squadIds={squadIds}
             setSquadIds={setSquadIds}
+            squadSlotIds={squadSlotIds}
+            setSquadSlotIds={setSquadSlotIds}
+            kidoInventory={kidoInventory}
+            onOpenKidoModal={() => setShowKidoModal(true)}
             onOpenDivisionModal={(divId) => setActiveBuildingId(divId)}
             onStartTurnBasedCombat={handleStartTurnBasedCombat}
             onOpenCodex={(tab = 'all') => setCodexInitialTab(tab)}
@@ -725,6 +766,8 @@ export default function App() {
           masks={masks}
           setMasks={setMasks}
           squadIds={squadIds}
+          kidoInventory={kidoInventory}
+          onOpenKidoModal={() => setShowKidoModal(true)}
           patrolZoneStage={patrolZoneStage}
           setPatrolZoneStage={setPatrolZoneStage}
           patrolRunning={patrolRunning}
@@ -743,6 +786,20 @@ export default function App() {
           pityState={pityState}
           setPityState={setPityState}
           onOpenCodex={(tab = 'all') => setCodexInitialTab(tab)}
+        />
+      )}
+
+      {showKidoModal && (
+        <KidoScrollInventoryModal
+          isOpen={showKidoModal}
+          onClose={() => setShowKidoModal(false)}
+          units={allUnits}
+          kidoInventory={kidoInventory}
+          tokens={tokens}
+          resources={resources}
+          onEquipScroll={handleEquipKidoScroll}
+          onUnequipScroll={handleUnequipKidoScroll}
+          onUpgradeScroll={handleUpgradeKidoScroll}
         />
       )}
 

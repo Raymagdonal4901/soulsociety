@@ -16,6 +16,8 @@ import { SakuraPetalsOverlay } from './SakuraPetalsOverlay';
 import { SEIREITEI_DIVISIONS } from '../data/seireiteiDivisions';
 import { enrichUnitStats, enrichWeaponStats, enrichMaskStats } from '../data/economySchema';
 import { canUnitEquipMask } from '../data/masks';
+import { getMaskEvolutionStats, getUnitDisplayStats } from '../utils/gameEconomy';
+import { MeridianNodesModal } from './MeridianNodesModal';
 import { resolveWeaponDisplay } from '../data/weapons';
 import { getRarityVisual } from '../data/rarityEffects';
 import { BATTLE_BACKDROPS, ZONE_TERRAINS } from '../data/combatSchema';
@@ -131,6 +133,7 @@ export function MainLobbyScreen({
   const [showChatModal, setShowChatModal] = useState(false);
   const [showLuckyBoxModal, setShowLuckyBoxModal] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
+  const [meridianModalUnitId, setMeridianModalUnitId] = useState(null);
 
   const [animatedUnitId, setAnimatedUnitId] = useState(null);
   const [selectedZone, setSelectedZone] = useState(1);
@@ -311,7 +314,10 @@ export function MainLobbyScreen({
       const availableIds = currentIds.filter((id) =>
         enrichedUnits.some((unit) => (unit.instanceId || unit.id) === id && !unit.isStaked)
       );
-      if (availableIds.includes(unitId)) return availableIds.filter((id) => id !== unitId);
+      if (availableIds.includes(unitId)) {
+        if (availableIds.length <= 1) return availableIds;
+        return availableIds.filter((id) => id !== unitId);
+      }
       if (availableIds.length >= 5) return availableIds;
       return [...availableIds, unitId];
     });
@@ -907,6 +913,16 @@ export function MainLobbyScreen({
             <DivisionEmblemIcon divisionId={1} className="w-5 h-5" />
             <span className="text-[10px] font-bold text-amber-200 leading-none">สุ่ม</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setMeridianModalUnitId(activeSquadUnits[0]?.instanceId || activeSquadUnits[0]?.id || '__default__')}
+            className="pixel-btn-violet w-12 h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer border-amber-400/70"
+            title="เปิดจุดชีพจรวิญญาณ 7 จุด"
+          >
+            <PixelBoltIcon className="w-5 h-5" />
+            <span className="text-[10px] font-bold text-[#FACC15] leading-none">ชีพจร</span>
+          </button>
         </div>
 
         {/* Right: 2 Crisp Pixel Primary CTAs */}
@@ -939,10 +955,19 @@ export function MainLobbyScreen({
         const rarityVis = getRarityVisual(u.rarity);
         const eqWeapon = u.equippedWeapon ? enrichWeaponStats(u.equippedWeapon) : null;
         const eqMask = u.equippedMask ? enrichMaskStats(u.equippedMask) : null;
+        const eqMaskEvo = eqMask ? getMaskEvolutionStats(eqMask) : null;
+        const mStats = getUnitDisplayStats(u);
+        const mInfo = mStats.meridian;
         const bonusWeaponAtk = eqWeapon?.bonusAtk || 0;
-        const maskAtkBonus = eqMask?.trait?.atkPct ? Math.round((u.baseAtk || 28) * eqMask.trait.atkPct) : 0;
-        const totalAtk = (u.atk || u.baseAtk || 28) + bonusWeaponAtk + maskAtkBonus;
-        const totalCrt = (u.crt || 12) + Math.round((eqMask?.trait?.critPct || 0) * 100);
+        const maskActive = eqMask && (eqMask.durability ?? 100) > 0;
+        const maskFlatAtk = maskActive ? (eqMaskEvo?.bonusAtk ?? eqMask.bonusAtk ?? 0) : 0;
+        const maskAtkBonus = maskActive && eqMask?.trait?.atkPct ? Math.round((u.baseAtk || 28) * eqMask.trait.atkPct) : 0;
+        const totalHp = mStats.hp + (maskActive ? eqMaskEvo?.hpBonus || 0 : 0);
+        const totalDef = mStats.def + (maskActive ? eqMaskEvo?.defBonus || 0 : 0);
+        const totalAtk = mStats.atk + bonusWeaponAtk + maskFlatAtk + maskAtkBonus;
+        const totalSpd = mStats.spd;
+        const auraCritBonus = (eqWeapon?.glowAuraUnlocked ? 5 : 0) + (maskActive ? eqMaskEvo?.critRateBonus || 0 : 0);
+        const totalCrt = (u.crt || 12) + mInfo.critRatePct + Math.round((maskActive ? eqMask?.trait?.critPct || 0 : 0) * 100) + auraCritBonus;
         const canWearMask = canUnitEquipMask(u);
         const personalMasks = u.isModular
           ? enrichedMasks
@@ -981,10 +1006,12 @@ export function MainLobbyScreen({
                         ระดับ {u.rarity}
                       </span>
                     </div>
-                    <div className="text-xs text-slate-300 mt-0.5 flex items-center gap-2">
+                    <div className="text-xs text-slate-300 mt-0.5 flex items-center gap-2 flex-wrap">
                       <span className="text-amber-300 font-bold">Lv.{u.level || 1}</span>
                       <span>·</span>
                       <span>{u.squad || (u.faction === 'arrancar' ? 'อารันคาร์' : 'หน่วยพิทักษ์')}</span>
+                      <span>·</span>
+                      <span className="text-purple-300 font-bold">ชีพจร {mInfo.level}/7</span>
                     </div>
                   </div>
                 </div>
@@ -1004,7 +1031,7 @@ export function MainLobbyScreen({
                   <div className="pixel-slot p-2 flex flex-col items-center gap-1">
                     <PixelPotionIcon className="w-4 h-4" />
                     <span className="text-[10px] text-slate-400 font-bold">HP</span>
-                    <span className="font-bold text-emerald-300">{u.maxHp || 100}</span>
+                    <span className="font-bold text-emerald-300">{totalHp}</span>
                   </div>
                   <div className="pixel-slot p-2 flex flex-col items-center gap-1">
                     <PixelSwordIcon className="w-4 h-4" />
@@ -1014,12 +1041,12 @@ export function MainLobbyScreen({
                   <div className="pixel-slot p-2 flex flex-col items-center gap-1">
                     <PixelShieldIcon className="w-4 h-4" />
                     <span className="text-[10px] text-slate-400 font-bold">DEF</span>
-                    <span className="font-bold text-cyan-300">{u.def || 18}</span>
+                    <span className="font-bold text-cyan-300">{totalDef}</span>
                   </div>
                   <div className="pixel-slot p-2 flex flex-col items-center gap-1">
                     <PixelBootIcon className="w-4 h-4" />
                     <span className="text-[10px] text-slate-400 font-bold">SPD</span>
-                    <span className="font-bold text-emerald-300">{u.speed || 110}</span>
+                    <span className="font-bold text-emerald-300">{totalSpd}</span>
                   </div>
                   <div className="pixel-slot p-2 flex flex-col items-center gap-1">
                     <PixelTargetIcon className="w-4 h-4" />
@@ -1177,9 +1204,11 @@ export function MainLobbyScreen({
                                 </span>
                               </div>
                               <div className="min-w-0 flex-1">
-                                <div className="text-xs font-bold text-white truncate">{m.name}</div>
+                                <div className="text-xs font-bold text-white truncate">
+                                  {m.name} Lv.{m.maskLevel || 1}/20
+                                </div>
                                 <div className="text-[11px] font-bold text-amber-300 truncate">
-                                  👤 ของ: <span className="text-amber-200">{m.ownerName}</span>
+                                  👤 ของ: <span className="text-amber-200">{m.ownerName}</span> · <span className="text-emerald-300">+{getMaskEvolutionStats(m).hpBonus} HP</span>
                                 </div>
                                 <div className="text-[10px] truncate mt-0.5">
                                   {isCur ? (
@@ -1205,7 +1234,18 @@ export function MainLobbyScreen({
               </div>
 
               {/* Footer Shortcuts */}
-              <div className="grid grid-cols-2 gap-2 pt-1 shrink-0">
+              <div className="grid grid-cols-3 gap-2 pt-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMeridianModalUnitId(u.instanceId || u.id);
+                    setSelectedInspectUnitId(null);
+                  }}
+                  className="pixel-btn-violet py-2 text-xs font-bold text-[#FACC15] flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <PixelBoltIcon className="w-4 h-4" />
+                  <span>ชีพจร ({mInfo.level}/7)</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -1226,7 +1266,7 @@ export function MainLobbyScreen({
                   className="pixel-btn-gold py-2 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <PixelHammerIcon className="w-4 h-4" />
-                  <span>ตีบวกที่โรงหลอม</span>
+                  <span>โรงหลอม</span>
                 </button>
               </div>
             </div>
@@ -1871,6 +1911,22 @@ export function MainLobbyScreen({
             </div>
           </div>
         </div>
+      )}
+
+      {meridianModalUnitId !== null && (
+        <MeridianNodesModal
+          initialUnitId={meridianModalUnitId === '__default__' ? null : meridianModalUnitId}
+          allUnits={allUnits}
+          setAllUnits={setAllUnits}
+          squadIds={squadIds}
+          resources={resources}
+          setResources={setResources}
+          tokens={tokens}
+          setTokens={setTokens}
+          setWeapons={setWeapons}
+          setMasks={setMasks}
+          onClose={() => setMeridianModalUnitId(null)}
+        />
       )}
     </div>
   );

@@ -113,11 +113,21 @@ export const GUARD_DIVISIONS = [
 ];
 
 export const INITIAL_RESOURCES = {
-  soulShard: 60,
-  reishiOre: 35,
-  hollowCore: 6,
-  hellTicket: 2,
-  protectionScroll: 2,
+  soulShard: 80,
+  windSpiritPowder: 18,
+  hollowWhiteShard: 16,
+  tatteredScripture: 10,
+  reishiOre: 45,
+  highReishiOre: 16,
+  highWindPowder: 12,
+  hollowCore: 10,
+  swordFragment: 8,
+  soulInk: 4,
+  highSoulInk: 2,
+  bossSoulCore: 4,
+  kingSoulCore: 2,
+  hellTicket: 3,
+  protectionScroll: 3,
 };
 
 export const INITIAL_MARKET_LISTINGS = [
@@ -234,8 +244,26 @@ export function enrichWeaponStats(weapon) {
 
 export function enrichMaskStats(mask) {
   if (!mask) return mask;
+  const maskLevel = Math.max(1, Math.min(20, Math.floor(Number(mask.maskLevel ?? mask.level) || 1)));
+  const currentExp = Math.max(0, Math.floor(Number(mask.currentExp ?? mask.maskExp) || 0));
+  const jewels = Array.isArray(mask.jewels)
+    ? mask.jewels
+    : Array.isArray(mask.sockets)
+      ? mask.sockets.map((s) => (s && typeof s === 'object' ? s.id || null : s || null))
+      : [null, null, null];
+  const sockets = Array.isArray(mask.sockets) ? mask.sockets : [null, null, null];
+
   return {
     ...mask,
+    level: maskLevel,
+    maskLevel,
+    currentExp,
+    maskExp: currentExp,
+    baseHp: mask.baseHp ?? 24,
+    baseDef: mask.baseDef ?? 7,
+    baseReiatsu: mask.baseReiatsu ?? 8,
+    sockets,
+    jewels,
     durability: mask.durability ?? 100,
     maxDurability: mask.maxDurability ?? 100,
     trait: mask.trait || MASK_PASSIVE_TRAITS[(mask.templateId || 0) % MASK_PASSIVE_TRAITS.length],
@@ -250,6 +278,7 @@ export function enrichUnitStats(unit) {
   const raritySpeed =
     unit.rarity === 'UR' ? 128 : unit.rarity === 'SS' ? 120 : unit.rarity === 'S' ? 114 : unit.rarity === 'A' ? 108 : unit.rarity === 'B' ? 116 : 110;
   const factionBonus = unit.faction === 'reaper' ? 8 : unit.faction === 'arrancar' ? 5 : 2;
+  const meridianLevel = Math.max(0, Math.min(7, Math.floor(Number(unit.meridianLevel ?? unit.meridianNodes ?? 0) || 0)));
   return {
     ...unit,
     stamina,
@@ -258,6 +287,8 @@ export function enrichUnitStats(unit) {
     maxHp: 100,
     speed: unit.speed ?? raritySpeed + factionBonus,
     bankaiLv: unit.bankaiLv ?? 1,
+    meridianLevel,
+    meridianNodes: meridianLevel,
     injured: stamina <= 25 || hp <= 25 || Boolean(unit.injured),
     isStaked: Boolean(unit.isStaked),
   };

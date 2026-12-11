@@ -27,7 +27,7 @@ import {
 import { MASK_POOL } from '../data/masks';
 import { REAPER_POOL } from '../data/reapers';
 import { ARRANCAR_WEAPON_POOL, resolveWeaponDisplay, WEAPON_POOL } from '../data/weapons';
-import { getElementMeta } from './gameEconomy';
+import { getElementMeta, getUnitMeridianStats } from './gameEconomy';
 
 const ELEMENT_CYCLE = ['fire', 'ice', 'lightning', 'shadow'];
 
@@ -209,7 +209,7 @@ export function getEffectiveActorSpeed(actor, terrain) {
     if (actor.slowTurns > 0) spd = Math.max(50, spd - 22);
     return Math.max(40, Math.round(spd));
   }
-  if (actor.bankaiTurnsLeft > 0) spd += 20;
+  if (actor.bankaiTurnsLeft > 0) spd = Math.round(spd * 1.4);
   if (actor.isMasked) spd += 14;
   if (actor.hasteTurns > 0) spd += 18;
   if (actor.isBerserk) spd += 16;
@@ -217,64 +217,199 @@ export function getEffectiveActorSpeed(actor, terrain) {
   return Math.max(50, Math.round(spd));
 }
 
+export function isBankaiEligibleRank(rank) {
+  return ['A', 'S', 'SS', 'UR'].includes(rank);
+}
+
+// 1. เริ่มฉากต่อสู้: เช็คโบนัสจุดชีพจรที่ 6 ของสายบังไค
+export function initializeBattleUnit(unit) {
+  const rank = unit?.rank || unit?.rarity || 'C';
+  const unlockedNodes = unit?.unlockedNodes ?? unit?.meridianLevel ?? 0;
+  const isHighRank = isBankaiEligibleRank(rank);
+  const initialGauge = isHighRank && unlockedNodes >= 6 ? 50 : 0;
+
+  return {
+    ...unit,
+    rank,
+    unlockedNodes,
+    bankaiGauge: initialGauge,
+    rage: initialGauge,
+    isBankaiActive: false,
+    bankaiTurnsLeft: 0,
+    isChantingFullKido: false,
+    chantTurnsRemaining: 0,
+    chantingTurns: 0,
+  };
+}
+
+// 2. สะสมเกจบังไคระหว่างต่อสู้ (เฉพาะ Rank A, S, SS, UR และต้องไม่อยู่ระหว่างปลดปล่อยบังไค)
+export function gainBankaiGauge(unit, action) {
+  const rank = unit?.rank || unit?.rarity || 'C';
+  if (!isBankaiEligibleRank(rank) || unit?.isBankaiActive || (unit?.bankaiTurnsLeft || 0) > 0) {
+    return unit;
+  }
+
+  const baseGainMap = {
+    BASIC_ATTACK: 25,
+    SHIKAI_SKILL: 35,
+    TAKE_DAMAGE: 15,
+  };
+  const baseGain = typeof action === 'number' ? action : (baseGainMap[action] ?? 0);
+  if (baseGain <= 0) return unit;
+
+  const unlockedNodes = unit?.unlockedNodes ?? unit?.meridianLevel ?? 0;
+  const multiplier = unlockedNodes >= 4 || (unit?.bankaiGainBonusPct || 0) > 0 ? 1.15 : 1.0;
+  const gained = Math.round(baseGain * multiplier);
+  const nextVal = Math.min(100, (unit?.bankaiGauge ?? unit?.rage ?? 0) + gained);
+
+  return {
+    ...unit,
+    bankaiGauge: nextVal,
+    rage: nextVal,
+  };
+}
+
+// 3. กดปลดปล่อยสวัสดิกะ (Activate Bankai)
+export function activateBankai(unit) {
+  const rank = unit?.rank || unit?.rarity || 'C';
+  if (!isBankaiEligibleRank(rank)) {
+    return { success: false, error: 'ตัวละครระดับนี้ไม่สามารถใช้บังไคได้' };
+  }
+  if (unit?.isBankaiActive || (unit?.bankaiTurnsLeft || 0) > 0) {
+    return { success: false, error: 'กำลังปลดปล่อยสวัสดิกะอยู่แล้ว' };
+  }
+  const currentGauge = unit?.bankaiGauge ?? unit?.rage ?? 0;
+  if (currentGauge < 100) {
+    return { success: false, error: 'เกจบังไคยังไม่เต็ม 100%' };
+  }
+
+  const unlockedNodes = unit?.unlockedNodes ?? unit?.meridianLevel ?? 0;
+  const duration = unlockedNodes >= 7 || (unit?.bankaiDurationTurns || 3) >= 4 ? 4 : 3;
+
+  return {
+    success: true,
+    updatedUnit: {
+      ...unit,
+      bankaiGauge: 0,
+      rage: 0,
+      isBankaiActive: true,
+      bankaiTurnsLeft: duration,
+    },
+    message: `${unit.name} ปลดปล่อยสวัสดิกะ! พลังวิญญาณเพิ่มขึ้น 40% เป็นเวลา ${duration} เทิร์น`,
+  };
+}
+
+// 4. กดเริ่มร่าย "มหาคำร่ายต้องห้าม" (สำหรับ Rank C / B ที่เปิดจุดที่ 7 แล้ว)
+export function startForbiddenFullChant(unit) {
+  const rank = unit?.rank || unit?.rarity || 'C';
+  const unlockedNodes = unit?.unlockedNodes ?? unit?.meridianLevel ?? 0;
+  if (!['C', 'B'].includes(rank) || unlockedNodes < 7) {
+    return { success: false, error: 'ต้องเปิดจุดชีพจรที่ 7 (แก่นวิญญาณวิถีมารสมบูรณ์) ก่อน' };
+  }
+
+  return {
+    success: true,
+    updatedUnit: {
+      ...unit,
+      isChantingFullKido: true,
+      chantTurnsRemaining: 1,
+      chantingTurns: 1,
+      chantSkillName: 'มหาคำร่ายต้องห้าม',
+    },
+    message: `${unit.name} เริ่มร่ายมหาคำร่ายต้องห้าม! (เทิร์นถัดไปจะยิงเวท 300% ทะลุเกราะ 100%)`,
+  };
+}
+
+function gainActorBankaiGauge(actor, baseGain) {
+  if (baseGain === 25) return gainBankaiGauge(actor, 'BASIC_ATTACK');
+  if (baseGain === 35) return gainBankaiGauge(actor, 'SHIKAI_SKILL');
+  if (baseGain === 15) return gainBankaiGauge(actor, 'TAKE_DAMAGE');
+  return gainBankaiGauge(actor, baseGain);
+}
+
+export function getEffectiveSkillSpCost(actor, baseSpCost = 30) {
+  const red = Math.min(0.6, (actor?.spCostReductionPct || 0) / 100);
+  return Math.max(8, Math.round(baseSpCost * (1 - red)));
+}
+
 /**
- * ชุดสกิลประจำตัวละครตาม Shikai / Bankai และบทบาทซัพพอร์ตสำหรับ C / B
+ * ชุดสกิลประจำตัวละครตาม Shikai / Bankai / วิถีมาร และท่าไม้ตายขั้นที่ 2 / มหาคำร่ายต้องห้าม
  */
 export function getUnitSkillKit(unit) {
   const inBankai = (unit?.bankaiTurnsLeft || 0) > 0;
   const wpn = unit?.equippedWeapon ? resolveWeaponDisplay(unit.equippedWeapon) : null;
   const wpnSkill = unit?.equippedWeapon?.skillName || 'ก้าวพริบตาฟันวิญญาณ';
+  const isPathA = unit?.meridianPath === 'A';
 
-  let specialName = wpn ? wpnSkill : 'ดาบวิญญาณทะลวง';
-  let specialDesc = 'โจมตีเป้าหมาย 185% ATK • ชนะธาตุขึ้น WEAK!';
-  let specialTag = 'BURST';
+  let specialName = wpn ? wpnSkill : isPathA ? 'วิถีทำลาย: เปลวเพลิงสีชาด' : 'ดาบวิญญาณทะลวง';
+  let specialDesc = 'โจมตีเป้าหมาย 185% ATK • เกจบังไค +35%';
+  let specialTag = isPathA ? 'KIDO' : 'BURST';
 
-  if (unit.rarity === 'C') {
-    specialName = CB_SUPPORT_ROLES.C.name;
+  if (unit.rarity === 'C' && !inBankai) {
+    specialName = unit.midKidoInstant
+      ? `${CB_SUPPORT_ROLES.C.name} (ร่ายทันที)`
+      : CB_SUPPORT_ROLES.C.name;
     specialDesc = CB_SUPPORT_ROLES.C.desc;
     specialTag = 'DISPEL';
-  } else if (unit.rarity === 'B') {
-    specialName = CB_SUPPORT_ROLES.B.name;
+  } else if (unit.rarity === 'B' && !inBankai) {
+    specialName = unit.midKidoInstant
+      ? `${CB_SUPPORT_ROLES.B.name} (ร่ายทันที)`
+      : CB_SUPPORT_ROLES.B.name;
     specialDesc = CB_SUPPORT_ROLES.B.desc;
     specialTag = 'HASTE';
   } else if (inBankai) {
     specialName =
       unit.faction === 'arrancar'
         ? `เซกุนด้า: ${unit.resurreccionName || wpnSkill}`
-        : `บังไค: ${wpnSkill} (ขั้นสูงสุด)`;
+        : `บังไค: ${wpnSkill} (ขั้นปลดปล่อย)`;
     specialDesc = 'โจมตีหมู่ทะลุเกราะ 280% ATK + ฟื้นฟูทีม 10% HP';
     specialTag = 'BANKAI_SKILL';
   }
 
-  const ultName =
-    unit.faction === 'arrancar'
-      ? `กรัน เรย์ เซโร่ • ${unit.name}`
-      : `ปลดปล่อยพิฆาต • ${wpnSkill}`;
+  const isTrueBankaiUlt = inBankai && Boolean(unit?.trueBankaiTier2);
+  const isForbiddenChant = Boolean(unit?.forbiddenFullChant);
+
+  const ultName = isTrueBankaiUlt
+    ? `บังไคขั้นที่ 2: สังหารนิรันดร์ • ${wpnSkill}`
+    : isForbiddenChant
+      ? 'มหาคำร่ายต้องห้าม (Forbidden Full Chant)'
+      : unit.faction === 'arrancar'
+        ? `กรัน เรย์ เซโร่ • ${unit.name}`
+        : `ปลดปล่อยพิฆาต • ${wpnSkill}`;
+
+  const ultDesc = isTrueBankaiUlt
+    ? 'ท่าไม้ตายบังไคขั้นที่ 2: ฟาดฟันหมู่ 450% ATK ทะลุเกราะ 55% + กดเทิร์นศัตรู'
+    : isForbiddenChant
+      ? 'ชาร์จคำร่ายเต็มบท 1 เทิร์น หากไม่ถูกขัดจังหวะจะปลดปล่อยดาเมจเวท 300% ทะลุเกราะ 100%!'
+      : unit.rarity === 'SS' || unit.rarity === 'UR'
+        ? 'ปะทะพลังหมู่ 380% ATK ชิงเทิร์น + ทำลายสนามรบเป็นทะเลเพลิง!'
+        : 'ปะทะพลังหมู่ 340% ATK ชิงเทิร์นศัตรู (-48% Action Bar)';
 
   return {
     basic: {
       id: 'basic',
       name: inBankai ? 'ฟันคลื่นบังไค' : 'โจมตีธรรมดา',
-      desc: 'สร้างความเสียหาย 105% ATK • แรงดัน +18 / ความโกรธ +22',
+      desc: 'สร้างความเสียหาย 105% ATK • เกจบังไค +25% · SP +15',
     },
     skill: {
       id: 'skill',
       name: specialName,
       desc: specialDesc,
       tag: specialTag,
+      spCost: getEffectiveSkillSpCost(unit, inBankai ? 32 : 24),
     },
     parry: {
       id: 'parry',
       name: 'ตั้งท่า Counter / Parry',
-      desc: 'ลดดาเมจ 80% + สวนกลับ 175% และขัดจังหวะท่าชาร์จบอส',
+      desc: 'ลดดาเมจ 80% + สวนกลับ 175% และขัดจังหวะท่าชาร์จบอส · SP +10',
     },
     ultimate: {
       id: 'ultimate',
       name: ultName,
-      desc:
-        unit.rarity === 'SS' || unit.rarity === 'UR'
-          ? 'ปะทะพลังหมู่ 380% ATK ชิงเทิร์น + ทำลายสนามรบเป็นทะเลเพลิง!'
-          : 'ปะทะพลังหมู่ 340% ATK ชิงเทิร์นศัตรู (-48% Action Bar)',
+      desc: ultDesc,
+      isForbiddenChant,
+      isTrueBankaiUlt,
+      spCost: getEffectiveSkillSpCost(unit, isForbiddenChant ? 35 : 40),
     },
   };
 }
@@ -581,8 +716,15 @@ export function createEmptyLoot() {
     soul: 0,
     exp: 0,
     soulShard: 0,
+    windSpiritPowder: 0,
+    tatteredScripture: 0,
     reishiOre: 0,
+    highReishiOre: 0,
+    highWindPowder: 0,
     hollowCore: 0,
+    swordFragment: 0,
+    bossSoulCore: 0,
+    kingSoulCore: 0,
     hellTicket: 0,
     protectionScroll: 0,
     weapons: [],
@@ -600,8 +742,15 @@ export function mergeCombatLoot(baseLoot = null, addedLoot = null) {
     soul: (a.soul || 0) + (b.soul || 0),
     exp: (a.exp || 0) + (b.exp || 0),
     soulShard: (a.soulShard || 0) + (b.soulShard || 0),
+    windSpiritPowder: (a.windSpiritPowder || 0) + (b.windSpiritPowder || 0),
+    tatteredScripture: (a.tatteredScripture || 0) + (b.tatteredScripture || 0),
     reishiOre: (a.reishiOre || 0) + (b.reishiOre || 0),
+    highReishiOre: (a.highReishiOre || 0) + (b.highReishiOre || 0),
+    highWindPowder: (a.highWindPowder || 0) + (b.highWindPowder || 0),
     hollowCore: (a.hollowCore || 0) + (b.hollowCore || 0),
+    swordFragment: (a.swordFragment || 0) + (b.swordFragment || 0),
+    bossSoulCore: (a.bossSoulCore || 0) + (b.bossSoulCore || 0),
+    kingSoulCore: (a.kingSoulCore || 0) + (b.kingSoulCore || 0),
     hellTicket: (a.hellTicket || 0) + (b.hellTicket || 0),
     protectionScroll: (a.protectionScroll || 0) + (b.protectionScroll || 0),
     weapons: [...(a.weapons || []), ...(b.weapons || [])],
@@ -714,12 +863,27 @@ export function rollCombatStageLoot(state, outcomePhase = 'VICTORY') {
       if (Math.random() < 0.14) masks.push(rollDroppedMask(zone, false));
     }
 
+    const windSpiritPowder = Math.round((1 + zone * 0.8 + (killedBosses.length > 0 ? 3 : 0)) * dropMult);
+    const tatteredScripture = zone >= 2 || hasKilledBoss ? (hasKilledBoss ? 2 : 1) : Math.random() < 0.45 ? 1 : 0;
+    const highReishiOre = zone >= 4 ? Math.round((2 + (zone - 3) + killedBosses.length * 3) * dropMult) : hasKilledBoss ? 2 : 0;
+    const highWindPowder = zone >= 4 || hasKilledBoss ? (hasKilledBoss ? 2 : 1) : 0;
+    const swordFragment = zone >= 5 || hasKilledBoss ? (hasKilledBoss ? 2 : 1) : 0;
+    const bossSoulCore = hasKilledBoss ? 1 : 0;
+    const kingSoulCore = hasKilledBoss && zone >= 6 ? 1 : 0;
+
     return {
       soul,
       exp,
       soulShard,
+      windSpiritPowder,
+      tatteredScripture,
       reishiOre,
+      highReishiOre,
+      highWindPowder,
       hollowCore,
+      swordFragment,
+      bossSoulCore,
+      kingSoulCore,
       hellTicket,
       protectionScroll,
       weapons,
@@ -750,8 +914,15 @@ export function rollCombatStageLoot(state, outcomePhase = 'VICTORY') {
     soul,
     exp,
     soulShard,
+    windSpiritPowder: killCount >= 2 ? 1 : 0,
+    tatteredScripture: 0,
     reishiOre,
+    highReishiOre: 0,
+    highWindPowder: 0,
     hollowCore,
+    swordFragment: 0,
+    bossSoulCore: 0,
+    kingSoulCore: 0,
     hellTicket: 0,
     protectionScroll: 0,
     weapons,
@@ -811,21 +982,34 @@ export function initCombatSession({
     const u = enrichUnitStats(raw);
     const w = u.equippedWeapon ? enrichWeaponStats(u.equippedWeapon) : null;
     const m = u.equippedMask ? enrichMaskStats(u.equippedMask) : null;
+    const meridian = getUnitMeridianStats(u);
     const rawPower = getTotalPower ? getTotalPower(u) : u.baseAtk || 35;
-    const maxHp = Math.max(380, Math.round(rawPower * 8.2 + u.level * 18));
+    const baseMaxHp = Math.max(380, Math.round(rawPower * 8.2 + u.level * 18));
+    const maxHp = Math.round(baseMaxHp * (1 + meridian.hpPct / 100));
+    const baseAtk = meridian.rankEqualizedToS ? Math.max(Math.round(rawPower * 1.18), 96) : Math.max(28, Math.round(rawPower * 1.18));
+    const atk = Math.round(baseAtk * (1 + meridian.atkPct / 100));
+    const baseDef = meridian.rankEqualizedToS ? Math.max(36, Math.round(14 + u.level * 1.2)) : Math.round(14 + u.level * 1.2);
+    const def = Math.round(baseDef * (1 + meridian.defPct / 100));
+    const baseSpd = meridian.rankEqualizedToS ? Math.max(122, u.speed) : u.speed;
+    const speed = Math.round(baseSpd + meridian.spdFlat);
+    const maxSp = Math.round(100 * (1 + meridian.maxSpPct / 100));
+    const spRegen = 10 + meridian.spRegenFlat;
+    const initialBankai = isBankaiEligibleRank(u.rarity) && meridian.level >= 6 ? 50 : 0;
+
     const carriedHpRatio = Number.isFinite(carriedHpRatios?.[u.id])
       ? Math.min(1, Math.max(0, carriedHpRatios[u.id]))
       : null;
     const currentHpRatio = carriedHpRatio ?? Math.max(0.28, (u.hp ?? 100) / 100);
     const element = inferUnitElement(u, w);
 
-    return {
+    return initializeBattleUnit({
       uid: `ally_${u.id}_${idx}`,
       sourceId: u.id,
       name: u.name,
       image: u.faction === 'arrancar' && (u.releaseStage ?? 1) >= 2 && u.release2Image ? u.release2Image : u.image,
       faction: u.faction,
       rarity: u.rarity,
+      rank: u.rarity,
       stars: RARITY_STARS[u.rarity] || 1,
       level: u.level || 1,
       squad: u.squad,
@@ -833,19 +1017,49 @@ export function initCombatSession({
       element,
       resurreccionName: u.resurreccionName || null,
       isEnemy: false,
-      atk: Math.max(28, Math.round(rawPower * 1.18)),
-      def: Math.round(14 + u.level * 1.2),
-      speed: u.speed,
+      atk,
+      def,
+      speed,
       hp: carriedHpRatio === null
         ? Math.max(80, Math.round(maxHp * currentHpRatio))
         : carriedHpRatio === 0
           ? 0
           : Math.max(1, Math.round(maxHp * currentHpRatio)),
       maxHp,
+      sp: maxSp,
+      maxSp,
+      spRegen,
       atb: 0,
-      rage: idx === 0 ? 75 : 40 + idx * 10,
+      rage: initialBankai,
+      bankaiGauge: initialBankai,
       bankaiLv: u.bankaiLv || 1,
+      isBankaiActive: false,
       bankaiTurnsLeft: 0,
+      bankaiDurationTurns: meridian.bankaiDurationTurns || 3,
+      meridianPath: meridian.path,
+      meridianLevel: meridian.level,
+      unlockedNodes: meridian.level,
+      dodgePct: meridian.dodgePct,
+      spCostReductionPct: meridian.spCostReductionPct,
+      statusHitPct: meridian.statusHitPct,
+      kidoAtkPct: meridian.kidoAtkPct,
+      kidoSlots: meridian.kidoSlots,
+      midKidoInstant: meridian.midKidoInstant,
+      forbiddenFullChant: meridian.forbiddenFullChant,
+      critRatePct: meridian.critRatePct,
+      critDamagePct: meridian.critDamagePct,
+      armorPiercePct: meridian.armorPiercePct,
+      elementDmgPct: meridian.elementDmgPct,
+      shikaiCdReduction: meridian.shikaiCdReduction,
+      bankaiGainBonusPct: meridian.bankaiGainBonusPct,
+      trueBankaiTier2: meridian.trueBankaiTier2,
+      isChantingFullKido: false,
+      chantTurnsRemaining: 0,
+      chantingTurns: 0,
+      chantMaxTurns: 1,
+      chantSkillName: null,
+      silenceTurns: 0,
+      skillCdLeft: 0,
       isMasked: false,
       maskTurnsWorn: 0,
       maskDurability: m ? m.durability : 0,
@@ -860,7 +1074,7 @@ export function initCombatSession({
       hasteTurns: 0,
       shield: 0,
       maskToggledThisTurn: false,
-    };
+    });
   });
 
   const enemies = buildHollowWave(
@@ -1109,13 +1323,16 @@ function getElementEffectiveness(attackerElement, defenderWeakElement) {
 }
 
 function getVfxForUnit(actor, actionType) {
-  if (actionType === 'bankai') return { vfxType: 'bankai', vfxColor: '#f59e0b' };
+  if (actionType === 'bankai') return { vfxType: 'bankai', vfxColor: '#facc15' };
+  if (actionType === 'forbiddenChant' || actionType === 'releaseChant') {
+    return { vfxType: 'cero', vfxColor: '#c084fc' };
+  }
   if (actionType === 'toggleMask') return { vfxType: 'mask', vfxColor: '#a855f7' };
   if (actionType === 'parry') return { vfxType: 'parry', vfxColor: '#10b981' };
   if (actionType === 'ultimate') {
     return {
       vfxType: actor.faction === 'arrancar' ? 'cero' : 'slash',
-      vfxColor: actor.faction === 'arrancar' ? '#ec4899' : '#ef4444',
+      vfxColor: actor.trueBankaiTier2 && actor.bankaiTurnsLeft > 0 ? '#facc15' : actor.faction === 'arrancar' ? '#ec4899' : '#ef4444',
     };
   }
   const el = actor.element || 'fire';
@@ -1132,11 +1349,20 @@ function getVfxForUnit(actor, actionType) {
 }
 
 /**
- * คำนวณดาเมจพื้นฐาน + คริติคอล + ชนะธาตุ WEAK! + บังไค + สภาพแวดล้อม
+ * คำนวณดาเมจพื้นฐาน + คริติคอล + ชนะธาตุ WEAK! + บังไค (+40%) + จุดชีพจร
  */
-function rollDamage(attacker, defender, mult, terrain, synergy, extraCritPct = 0, ignoreDefPct = 0) {
+function rollDamage(
+  attacker,
+  defender,
+  mult,
+  terrain,
+  synergy,
+  extraCritPct = 0,
+  ignoreDefPct = 0,
+  options = {}
+) {
   const inBankai = !attacker.isEnemy && attacker.bankaiTurnsLeft > 0;
-  const bankaiMult = inBankai ? 1.45 + ((attacker.bankaiLv || 1) - 1) * 0.08 : 1;
+  const bankaiMult = inBankai ? 1.4 : 1;
   const maskAtkMult = !attacker.isEnemy && attacker.isMasked ? 1.24 : 1;
   const berserkMult = !attacker.isEnemy && attacker.isBerserk ? 1.38 : 1;
   const enemyBuffPct = attacker.isEnemy
@@ -1145,6 +1371,8 @@ function rollDamage(attacker, defender, mult, terrain, synergy, extraCritPct = 0
   const terrainAtkMult = 1 + (terrain?.atkBonusPct || 0) / 100;
   const isWeak = !attacker.isEnemy && getElementEffectiveness(attacker.element, defender.weakElement);
   const weakMult = isWeak ? 1.32 : 1;
+  const kidoMult = !attacker.isEnemy && options.isKido ? 1 + (attacker.kidoAtkPct || 0) / 100 : 1;
+  const elementMult = !attacker.isEnemy ? 1 + (attacker.elementDmgPct || 0) / 100 : 1;
 
   let raw =
     attacker.atk *
@@ -1153,6 +1381,8 @@ function rollDamage(attacker, defender, mult, terrain, synergy, extraCritPct = 0
     maskAtkMult *
     berserkMult *
     weakMult *
+    kidoMult *
+    elementMult *
     (1 + enemyBuffPct) *
     terrainAtkMult;
 
@@ -1169,35 +1399,50 @@ function rollDamage(attacker, defender, mult, terrain, synergy, extraCritPct = 0
 
   const defBreak = defender.defDownTurns > 0 ? 0.72 : 1;
   const terrainDefMult = 1 + (terrain?.defBonusPct || 0) / 100;
-  const effectiveDef = Math.max(0, defender.def * defBreak * terrainDefMult * (1 - ignoreDefPct));
+  const defenderBankaiDefMult = !defender.isEnemy && defender.bankaiTurnsLeft > 0 ? 1.4 : 1;
+  const totalIgnoreDef = Math.min(1, ignoreDefPct + (!attacker.isEnemy ? (attacker.armorPiercePct || 0) / 100 : 0));
+  const effectiveDef = Math.max(
+    0,
+    defender.def * defenderBankaiDefMult * defBreak * terrainDefMult * (1 - totalIgnoreDef)
+  );
   const defenseReduction = 100 / (100 + effectiveDef * 1.35);
 
-  let critRate = 0.16 + (terrain?.critBonusPct || 0) / 100 + extraCritPct;
+  let critRate =
+    0.16 +
+    (terrain?.critBonusPct || 0) / 100 +
+    (!attacker.isEnemy ? (attacker.critRatePct || 0) / 100 : 0) +
+    extraCritPct;
   if (!attacker.isEnemy && attacker.isMasked) critRate += 0.24;
   if (!attacker.isEnemy && attacker.equippedWeapon) {
     const critSub = (attacker.equippedWeapon.substats || []).find((s) => s.type === 'critRate');
     if (critSub) critRate += critSub.value / 100;
   }
 
-  const isCrit = Math.random() < Math.min(0.85, critRate);
+  const isCrit = Math.random() < Math.min(0.9, critRate);
+  const critDmgMult = 1.55 + (!attacker.isEnemy ? (attacker.critDamagePct || 0) / 100 : 0);
   const variance = 0.94 + Math.random() * 0.14;
-  const finalDamage = Math.max(14, Math.round(raw * defenseReduction * (isCrit ? 1.55 : 1) * variance));
+  const finalDamage = Math.max(14, Math.round(raw * defenseReduction * (isCrit ? critDmgMult : 1) * variance));
 
   return { damage: finalDamage, isCrit, isWeak };
 }
 
 /**
- * อัปเดตผลกระทบจบเทิร์นของ Ally 1 คน
+ * อัปเดตผลกระทบจบเทิร์นของ Ally 1 คน (ลดคูลดาวน์ บังไค รีเจน SP)
  */
 function finalizeAllyTurnTick(unit, terrain, logs, allies) {
   const u = { ...unit };
   if (u.bankaiTurnsLeft > 0) {
     u.bankaiTurnsLeft -= 1;
     if (u.bankaiTurnsLeft === 0) {
+      u.isBankaiActive = false;
       logs.push(`✨ โหมดบังไค/รีซูเรกซิออนของ ${u.name} สิ้นสุดลง`);
     }
   }
   if (u.hasteTurns > 0) u.hasteTurns -= 1;
+  if (u.silenceTurns > 0) u.silenceTurns -= 1;
+  if (u.skillCdLeft > 0) u.skillCdLeft -= 1;
+
+  u.sp = Math.min(u.maxSp || 100, (u.sp ?? u.maxSp ?? 100) + (u.spRegen || 10));
 
   if (u.isMasked) {
     u.maskTurnsWorn = (u.maskTurnsWorn || 0) + 1;
@@ -1226,7 +1471,7 @@ function finalizeAllyTurnTick(unit, terrain, logs, allies) {
 }
 
 /**
- * ดำเนินการแอ็กชันของผู้เล่น (รองรับ Multi-Enemy Target Selection & Animation Queue Payloads)
+ * ดำเนินการแอ็กชันของผู้เล่น (รองรับ Bankai Gauge, Full Chant, True Bankai Tier-2, และ Manual/Auto)
  */
 export function executePlayerAction(state, actionType, targetUid = null) {
   if (state.phase !== 'PLAYER_INPUT') return { nextState: state, sfx: null, animEvent: null };
@@ -1249,7 +1494,43 @@ export function executePlayerAction(state, actionType, targetUid = null) {
     return { nextState: advanceToNextReadyActor(state), sfx: null, animEvent: null };
   }
 
-  // 1. ตรวจสอบ Stun
+  // 1. ตรวจสอบ Stun / Silence ขัดจังหวะคำร่ายเต็มบท
+  if ((actor.chantingTurns > 0 || actor.isChantingFullKido) && (actor.stunTurns > 0 || actor.silenceTurns > 0)) {
+    const reason = actor.stunTurns > 0 ? 'Stun' : 'Silence';
+    actor.chantingTurns = 0;
+    actor.chantTurnsRemaining = 0;
+    actor.isChantingFullKido = false;
+    actor.chantSkillName = null;
+    if (actor.stunTurns > 0) actor.stunTurns -= 1;
+    if (actor.silenceTurns > 0) actor.silenceTurns -= 1;
+    allies[actorIndex] = actor;
+    allies = finalizeAllyTurnTick(actor, terrain, logs, allies);
+    logs.unshift(`💥 [ถูกขัดจังหวะ!] ${actor.name} โดน ${reason} ทำให้มหาคำร่ายต้องห้ามล้มเหลว!`);
+    const next = advanceToNextReadyActor({
+      ...state,
+      allies,
+      enemies,
+      terrain,
+      turnNumber: state.turnNumber + 1,
+      lastEvent: { id: Date.now(), text: `คำร่ายของ ${actor.name} ถูกขัดจังหวะ!`, type: 'stun', damage: 0, target: actor.uid },
+      logs: logs.slice(0, 18),
+    });
+    return {
+      nextState: next,
+      sfx: 'stun',
+      animEvent: {
+        id: Date.now(),
+        attackerUid: actor.uid,
+        isEnemy: false,
+        actionType: 'stun',
+        vfxType: 'stun',
+        vfxColor: '#f43f5e',
+        targetUids: [actor.uid],
+        hits: [{ targetUid: actor.uid, damage: 0, tags: ['CHANT INTERRUPTED!'] }],
+      },
+    };
+  }
+
   if (actor.stunTurns > 0) {
     actor.stunTurns -= 1;
     allies[actorIndex] = actor;
@@ -1279,24 +1560,99 @@ export function executePlayerAction(state, actionType, targetUid = null) {
     };
   }
 
-  // 2. กดสลับโหมดบังไค / รีซูเรกซิออน (ไม่เสียเทิร์นหลัก)
-  if (actionType === 'bankai') {
-    const anyAllyLow = allies.some((a) => a.hp > 0 && a.hp / a.maxHp < 0.3);
-    if (actor.bankaiTurnsLeft > 0 || (actor.rage < 100 && !anyAllyLow)) {
+  // 1.5 หากตัวละครชาร์จ "มหาคำร่ายต้องห้าม" ครบ 1/1 เทิร์นแล้ว -> ปลดปล่อยอัตโนมัติ (300% ทะลุเกราะ 100%)
+  if (actor.chantingTurns > 0 || actor.isChantingFullKido || actionType === 'releaseChant') {
+    if (!['C', 'B'].includes(actor.rarity) || (actor.unlockedNodes ?? actor.meridianLevel ?? 0) < 7) {
       return { nextState: state, sfx: null, animEvent: null };
     }
-    actor.bankaiTurnsLeft = 4;
-    actor.rage = 0;
-    const healAmt = Math.round(actor.maxHp * 0.18);
+    actor.chantingTurns = 0;
+    actor.chantTurnsRemaining = 0;
+    actor.isChantingFullKido = false;
+    actor.chantSkillName = null;
+    const { damage, isCrit, isWeak } = rollDamage(
+      actor,
+      primaryTarget,
+      3.0,
+      terrain,
+      state.synergy,
+      0.2,
+      1.0,
+      { isKido: true }
+    );
+    enemies = enemies.map((e) =>
+      e.uid === primaryTarget.uid ? { ...e, hp: Math.max(0, e.hp - damage) } : e
+    );
+    totalDamageDealt += damage;
+    actor = gainActorBankaiGauge(actor, 35);
+    allies[actorIndex] = actor;
+    allies = finalizeAllyTurnTick(actor, terrain, logs, allies);
+    logs.unshift(
+      `🔮 [มหาคำร่ายต้องห้าม!!] ${actor.name} ปลดปล่อยคำร่ายเต็มบทใส่ ${primaryTarget.name} ${damage.toLocaleString()} DMG (ทะลุเกราะ 100%!)`
+    );
+    const nextState = advanceToNextReadyActor({
+      ...state,
+      allies,
+      enemies,
+      terrain,
+      totalDamageDealt,
+      playerStepCount: nextPlayerStepCount,
+      turnNumber: state.turnNumber + 1,
+      lastEvent: { id: Date.now(), text: `มหาคำร่ายต้องห้าม -${damage}`, type: 'ultimate', damage, target: primaryTarget.uid },
+      logs: logs.slice(0, 18),
+    });
+    return {
+      nextState,
+      sfx: 'ultimate',
+      animEvent: {
+        id: Date.now(),
+        attackerUid: actor.uid,
+        isEnemy: false,
+        actionType: 'releaseChant',
+        vfxType: 'cero',
+        vfxColor: '#c084fc',
+        targetUids: [primaryTarget.uid],
+        hits: [
+          {
+            targetUid: primaryTarget.uid,
+            damage,
+            isCrit,
+            isWeak,
+            tags: ['FULL CHANT 300%!', 'TRUE DMG', ...(isCrit ? ['CRITICAL!'] : [])],
+          },
+        ],
+      },
+    };
+  }
+
+  // 2. กดปลดปล่อยสวัสดิกะ (BANKAI) เมื่อเกจครบ 100% (เฉพาะ Rank A, S, SS, UR และไม่เสียเทิร์นหลัก)
+  if (actionType === 'bankai') {
+    const activation = activateBankai(actor);
+    if (!activation.success) {
+      logs.unshift(`⚠️ ${activation.error}`);
+      return {
+        nextState: {
+          ...state,
+          lastEvent: { id: Date.now(), text: activation.error, type: 'warning', damage: 0, target: actor.uid },
+          logs: logs.slice(0, 18),
+        },
+        sfx: 'warning',
+        animEvent: null,
+      };
+    }
+    actor = activation.updatedUnit;
+    const duration = actor.bankaiTurnsLeft;
+    const healAmt = Math.round(actor.maxHp * 0.15);
     actor.hp = Math.min(actor.maxHp, actor.hp + healAmt);
     allies[actorIndex] = actor;
     const formTitle = actor.faction === 'arrancar' ? 'เรซูเรกซิออน เซกุนด้า เอตาป้า' : 'ปลดปล่อยสวัสดิกะ (BANKAI)';
-    logs.unshift(`⚡ ${actor.name} เปิดโหมด ${formTitle}! (+45% ATK, +20 Speed 4 เทิร์น, ฟื้นฟู +${healAmt} HP)`);
+    logs.unshift(
+      `⚡ ${actor.name} ${formTitle}! (ATK/DEF/SPD +40% นาน ${duration} เทิร์น${actor.trueBankaiTier2 ? ' · True Bankai' : ''})`
+    );
     return {
       nextState: {
         ...state,
         allies,
-        lastEvent: { id: Date.now(), text: `BANKAI! ${actor.name}`, type: 'bankai', damage: healAmt, target: actor.uid },
+        lastEvent: { id: Date.now(), text: activation.message, type: 'bankai', damage: healAmt, target: actor.uid },
         logs: logs.slice(0, 18),
       },
       sfx: 'bankai',
@@ -1306,9 +1662,9 @@ export function executePlayerAction(state, actionType, targetUid = null) {
         isEnemy: false,
         actionType: 'bankai',
         vfxType: 'bankai',
-        vfxColor: '#f59e0b',
+        vfxColor: '#facc15',
         targetUids: [actor.uid],
-        hits: [{ targetUid: actor.uid, damage: healAmt, isHeal: true, tags: ['BANKAI!', `+${healAmt} HP`] }],
+        hits: [{ targetUid: actor.uid, damage: healAmt, isHeal: true, tags: [`BANKAI ${duration}T!`, '+40% ALL STATS'] }],
       },
     };
   }
@@ -1440,17 +1796,46 @@ export function executePlayerAction(state, actionType, targetUid = null) {
   let animHits = [];
   let animTargetUids = [primaryTarget.uid];
 
-  if (actionType === 'skip') {
+  if (actionType === 'forbiddenChant') {
+    const spCost = getEffectiveSkillSpCost(actor, 35);
+    if ((actor.sp ?? 0) < spCost) {
+      return { nextState: state, sfx: null, animEvent: null };
+    }
+    const chantRes = startForbiddenFullChant(actor);
+    if (!chantRes.success) {
+      logs.unshift(`⚠️ ${chantRes.error}`);
+      return {
+        nextState: {
+          ...state,
+          lastEvent: { id: Date.now(), text: chantRes.error, type: 'warning', damage: 0, target: actor.uid },
+          logs: logs.slice(0, 18),
+        },
+        sfx: 'warning',
+        animEvent: null,
+      };
+    }
+    actor = {
+      ...chantRes.updatedUnit,
+      sp: Math.max(0, (actor.sp ?? 0) - spCost),
+    };
+    logs.unshift(`📖 ${chantRes.message}`);
+    eventObj = { id: Date.now(), text: chantRes.message, type: 'skill', damage: 0, target: actor.uid };
+    animTargetUids = [actor.uid];
+    animHits = [{ targetUid: actor.uid, damage: 0, tags: ['CHANTING 1/1'] }];
+    sfx = 'skill';
+  } else if (actionType === 'skip') {
     reiatsuGauge = Math.min(100, reiatsuGauge + 12);
-    actor.rage = Math.min(100, actor.rage + 10);
-    logs.unshift(`⏭️ ${actor.name} พักสะสมแรงดันวิญญาณ (+12% Reiatsu)`);
+    actor = gainActorBankaiGauge(actor, 10);
+    actor.sp = Math.min(actor.maxSp || 100, (actor.sp ?? 100) + 15);
+    logs.unshift(`⏭️ ${actor.name} พักสะสมแรงดันวิญญาณ (+12% Reiatsu · +15 SP)`);
     eventObj = { id: Date.now(), text: `${actor.name} NEXT · +12% Reiatsu`, type: 'info', damage: 0, target: actor.uid };
     animTargetUids = [actor.uid];
     animHits = [{ targetUid: actor.uid, damage: 0, tags: ['+12% REIATSU'] }];
     sfx = 'parry';
   } else if (actionType === 'parry') {
     actor.parryReady = true;
-    actor.rage = Math.min(100, actor.rage + 15);
+    actor = gainActorBankaiGauge(actor, 15);
+    actor.sp = Math.min(actor.maxSp || 100, (actor.sp ?? 100) + 10);
     reiatsuGauge = Math.min(100, reiatsuGauge + Math.round(12 * reiatsuBonusMult));
     logs.unshift(`🛡️ ${actor.name} ตั้งท่า Counter / Parry พร้อมขัดจังหวะท่าชาร์จของศัตรู!`);
     eventObj = { id: Date.now(), text: `${actor.name} ตั้งท่า Counter/Parry!`, type: 'parry', damage: 0, target: actor.uid };
@@ -1461,7 +1846,8 @@ export function executePlayerAction(state, actionType, targetUid = null) {
     const { damage, isCrit, isWeak } = rollDamage(actor, primaryTarget, 1.05, terrain, state.synergy);
     enemies = enemies.map((e) => (e.uid === primaryTarget.uid ? { ...e, hp: Math.max(0, e.hp - damage) } : e));
     totalDamageDealt += damage;
-    actor.rage = Math.min(100, actor.rage + 22);
+    actor = gainActorBankaiGauge(actor, 25); // +25% Bankai Gauge per basic attack
+    actor.sp = Math.min(actor.maxSp || 100, (actor.sp ?? 100) + 15);
     reiatsuGauge = Math.min(100, reiatsuGauge + Math.round(18 * reiatsuBonusMult));
     if (actor.isMasked) {
       const heal = Math.round(damage * 0.16);
@@ -1473,21 +1859,39 @@ export function executePlayerAction(state, actionType, targetUid = null) {
       ...(actor.bankaiTurnsLeft > 0 ? ['BANKAI!'] : []),
     ];
     animHits = [{ targetUid: primaryTarget.uid, damage, isCrit, isWeak, tags }];
-    logs.unshift(`⚔️ ${actor.name} โจมตี ${primaryTarget.name} ${damage.toLocaleString()} DMG${isCrit ? ' 💥CRITICAL!' : ''}${isWeak ? ' ⚡WEAK!' : ''}`);
+    logs.unshift(
+      `⚔️ ${actor.name} โจมตี ${primaryTarget.name} ${damage.toLocaleString()} DMG${isCrit ? ' 💥CRITICAL!' : ''}${isWeak ? ' ⚡WEAK!' : ''} (เกจบังไค ${actor.bankaiGauge}%)`
+    );
     eventObj = { id: Date.now(), text: `${actor.name} -${damage}`, type: isCrit ? 'crit' : 'hit', damage, target: primaryTarget.uid };
     sfx = isCrit ? 'crit' : 'hit';
   } else if (actionType === 'skill') {
     const kit = getUnitSkillKit(actor);
-    if (actor.rarity === 'C') {
+    const spCost = kit.skill.spCost || 24;
+    if ((actor.sp ?? 0) < spCost) {
+      // Fallback safely to basic attack if SP exhausted
+      return executePlayerAction(state, 'basic', targetUid);
+    }
+    actor.sp = Math.max(0, (actor.sp ?? 0) - spCost);
+
+    if (actor.rarity === 'C' && actor.bankaiTurnsLeft === 0) {
       const removedCount = primaryTarget.buffs.length;
-      const { damage, isCrit, isWeak } = rollDamage(actor, primaryTarget, 1.35, terrain, state.synergy);
+      const { damage, isCrit, isWeak } = rollDamage(
+        actor,
+        primaryTarget,
+        1.45,
+        terrain,
+        state.synergy,
+        0,
+        0,
+        { isKido: true }
+      );
       enemies = enemies.map((e) =>
         e.uid === primaryTarget.uid
           ? { ...e, hp: Math.max(0, e.hp - damage), buffs: [], defDownTurns: 2 }
           : e
       );
       totalDamageDealt += damage;
-      actor.rage = Math.min(100, actor.rage + 26);
+      actor = gainActorBankaiGauge(actor, 35); // +35% Bankai Gauge per skill
       reiatsuGauge = Math.min(100, reiatsuGauge + Math.round(22 * reiatsuBonusMult));
       animHits = [{
         targetUid: primaryTarget.uid,
@@ -1501,15 +1905,24 @@ export function executePlayerAction(state, actionType, targetUid = null) {
       );
       eventObj = { id: Date.now(), text: `DISMANTLE! -${damage}`, type: 'skill', damage, target: primaryTarget.uid };
       sfx = 'skill';
-    } else if (actor.rarity === 'B') {
-      const { damage, isCrit, isWeak } = rollDamage(actor, primaryTarget, 1.2, terrain, state.synergy);
+    } else if (actor.rarity === 'B' && actor.bankaiTurnsLeft === 0) {
+      const { damage, isCrit, isWeak } = rollDamage(
+        actor,
+        primaryTarget,
+        1.32,
+        terrain,
+        state.synergy,
+        0,
+        0,
+        { isKido: true }
+      );
       enemies = enemies.map((e) => (e.uid === primaryTarget.uid ? { ...e, hp: Math.max(0, e.hp - damage) } : e));
       totalDamageDealt += damage;
       allies = allies.map((a) =>
         a.hp > 0 ? { ...a, atb: Math.min(990, a.atb + 320), hasteTurns: Math.max(a.hasteTurns, 2) } : a
       );
       actor = allies[actorIndex];
-      actor.rage = Math.min(100, actor.rage + 24);
+      actor = gainActorBankaiGauge(actor, 35);
       reiatsuGauge = Math.min(100, reiatsuGauge + Math.round(22 * reiatsuBonusMult));
       animHits = [{
         targetUid: primaryTarget.uid,
@@ -1530,7 +1943,16 @@ export function executePlayerAction(state, actionType, targetUid = null) {
 
       let sumSkillDmg = 0;
       animHits = hitList.map((t) => {
-        const { damage, isCrit, isWeak } = rollDamage(actor, t, mult, terrain, state.synergy, 0.12, ignoreDef);
+        const { damage, isCrit, isWeak } = rollDamage(
+          actor,
+          t,
+          mult,
+          terrain,
+          state.synergy,
+          0.12,
+          ignoreDef,
+          { isKido: actor.meridianPath === 'A' }
+        );
         sumSkillDmg += damage;
         enemies = enemies.map((e) => (e.uid === t.uid ? { ...e, hp: Math.max(0, e.hp - damage) } : e));
         return {
@@ -1547,7 +1969,8 @@ export function executePlayerAction(state, actionType, targetUid = null) {
       });
 
       totalDamageDealt += sumSkillDmg;
-      actor.rage = Math.min(100, actor.rage + 28);
+      actor = gainActorBankaiGauge(actor, 35); // +35% Bankai Gauge per skill
+      actor.skillCdLeft = Math.max(0, 2 - (actor.shikaiCdReduction || 0));
       reiatsuGauge = Math.min(100, reiatsuGauge + Math.round(24 * reiatsuBonusMult));
       if (inBankai) {
         allies = allies.map((a) => (a.hp > 0 ? { ...a, hp: Math.min(a.maxHp, a.hp + Math.round(a.maxHp * 0.1)) } : a));
@@ -1561,20 +1984,28 @@ export function executePlayerAction(state, actionType, targetUid = null) {
       sfx = 'skill';
     }
   } else if (actionType === 'ultimate') {
+    const isTrueBankaiTier2 = actor.bankaiTurnsLeft > 0 && Boolean(actor.trueBankaiTier2);
     const overdrive = isOverdriveWindow(state);
-    if (reiatsuGauge < 100 && !overdrive) {
+    if (reiatsuGauge < 100 && !overdrive && !isTrueBankaiTier2) {
       return { nextState: state, sfx: null, animEvent: null };
     }
 
     const kit = getUnitSkillKit(actor);
-    const baseMult = actor.rarity === 'UR' ? 3.85 : actor.rarity === 'SS' ? 3.45 : 3.05;
+    const baseMult = isTrueBankaiTier2
+      ? 4.5
+      : actor.rarity === 'UR'
+        ? 3.85
+        : actor.rarity === 'SS'
+          ? 3.45
+          : 3.05;
     const finalMult = overdrive ? baseMult * 1.45 : baseMult;
+    const ignorePct = isTrueBankaiTier2 ? 0.55 : 0.35;
     const livingTargets = enemies.filter((e) => e.hp > 0);
     animTargetUids = livingTargets.map((e) => e.uid);
 
     let sumUltDmg = 0;
     animHits = livingTargets.map((t) => {
-      const { damage, isCrit, isWeak } = rollDamage(actor, t, finalMult, terrain, state.synergy, 0.22, 0.35);
+      const { damage, isCrit, isWeak } = rollDamage(actor, t, finalMult, terrain, state.synergy, 0.22, ignorePct);
       sumUltDmg += damage;
       enemies = enemies.map((e) =>
         e.uid === t.uid
@@ -1587,7 +2018,7 @@ export function executePlayerAction(state, actionType, targetUid = null) {
         isCrit,
         isWeak,
         tags: [
-          actor.bankaiTurnsLeft > 0 ? 'BANKAI!' : overdrive ? 'OVERDRIVE!' : 'REIATSU CLASH!',
+          isTrueBankaiTier2 ? 'TRUE BANKAI II!' : actor.bankaiTurnsLeft > 0 ? 'BANKAI!' : overdrive ? 'OVERDRIVE!' : 'REIATSU CLASH!',
           ...(isCrit ? ['CRITICAL!'] : []),
           ...(isWeak ? ['WEAK!'] : []),
         ],
@@ -1595,9 +2026,17 @@ export function executePlayerAction(state, actionType, targetUid = null) {
     });
 
     totalDamageDealt += sumUltDmg;
-    actor.rage = Math.min(100, actor.rage + 30);
+    actor = gainActorBankaiGauge(actor, 30);
 
-    if (overdrive) {
+    if (isTrueBankaiTier2) {
+      actor.sp = Math.max(0, (actor.sp ?? 0) - 35);
+      reiatsuGauge = Math.max(0, reiatsuGauge - 50);
+      logs.unshift(
+        `👑 [TRUE BANKAI TIER-2!!] ${actor.name} ปลดปล่อย "${kit.ultimate.name}" กวาดสนาม ${sumUltDmg.toLocaleString()} DMG!`
+      );
+      eventObj = { id: Date.now(), text: `TRUE BANKAI II! -${sumUltDmg}`, type: 'ultimate', damage: sumUltDmg, target: primaryTarget.uid };
+      sfx = 'overdrive';
+    } else if (overdrive) {
       reiatsuGauge = Math.max(0, reiatsuGauge - 40);
       actor.stunTurns = 1;
       actor.weaponDurability = Math.max(10, (actor.weaponDurability ?? 100) - 18);
@@ -1660,7 +2099,7 @@ export function executePlayerAction(state, actionType, targetUid = null) {
 }
 
 /**
- * ดำเนินการเทิร์นของศัตรู / ฮอลโลว์ที่ถึงคิว
+ * ดำเนินการเทิร์นของศัตรู / ฮอลโลว์ที่ถึงคิว (+15% Bankai Gauge เมื่อถูกโจมตี & โอกาสขัดจังหวะคำร่าย)
  */
 export function executeEnemyTurn(state) {
   if (state.phase !== 'ENEMY_TURN') return { nextState: state, sfx: null, animEvent: null };
@@ -1741,7 +2180,7 @@ export function executeEnemyTurn(state) {
       const chipDmg = Math.max(8, Math.round(attacker.atk * 0.25));
       allies = allies.map((a) =>
         a.uid === parryDefender.uid
-          ? { ...a, parryReady: false, hp: Math.max(1, a.hp - chipDmg), rage: Math.min(100, a.rage + 30) }
+          ? gainActorBankaiGauge({ ...a, parryReady: false, hp: Math.max(1, a.hp - chipDmg) }, 15)
           : a
       );
       reiatsuGauge = Math.min(100, reiatsuGauge + 22);
@@ -1760,15 +2199,28 @@ export function executeEnemyTurn(state) {
       const hitRecords = [];
       allies = allies.map((a) => {
         if (a.hp <= 0) return a;
-        const dodged = Math.random() < (terrain?.dodgeBonusPct || 0) / 100;
+        const dodgeRate = ((terrain?.dodgeBonusPct || 0) + (a.dodgePct || 0)) / 100;
+        const dodged = Math.random() < dodgeRate;
         if (dodged) {
           hitRecords.push({ targetUid: a.uid, damage: 0, tags: ['DODGE!'] });
           return a;
         }
         const { damage, isCrit } = rollDamage(attacker, a, 1.38, terrain, null);
         totalHit += damage;
-        hitRecords.push({ targetUid: a.uid, damage, isCrit, tags: isCrit ? ['CRITICAL!'] : [] });
-        return { ...a, hp: Math.max(0, a.hp - damage), rage: Math.min(100, a.rage + 32) };
+        const inflictedSilence = a.chantingTurns > 0 && Math.random() < 0.22 ? 1 : a.silenceTurns || 0;
+        hitRecords.push({
+          targetUid: a.uid,
+          damage,
+          isCrit,
+          tags: [
+            ...(isCrit ? ['CRITICAL!'] : []),
+            ...(inflictedSilence > (a.silenceTurns || 0) ? ['SILENCED!'] : []),
+          ],
+        });
+        return gainActorBankaiGauge(
+          { ...a, hp: Math.max(0, a.hp - damage), silenceTurns: inflictedSilence },
+          15
+        );
       });
       logs.unshift(`💥 ${attacker.name} ปล่อย "${attacker.chargingSkill || 'กรัน เรย์ เซโร่'}" ใส่ทั้งทีมรวม ${totalHit.toLocaleString()} DMG!`);
       attacker.chargingSkill = null;
@@ -1793,11 +2245,15 @@ export function executeEnemyTurn(state) {
     vfxColor = '#f59e0b';
     sfx = 'warning';
   } else {
-    const target = aliveAllies[Math.floor(Math.random() * aliveAllies.length)];
-    const dodged = Math.random() < (terrain?.dodgeBonusPct || 0) / 100;
+    const chantingAlly = aliveAllies.find((a) => a.chantingTurns > 0);
+    const target = chantingAlly && Math.random() < 0.55
+      ? chantingAlly
+      : aliveAllies[Math.floor(Math.random() * aliveAllies.length)];
+    const dodgeRate = ((terrain?.dodgeBonusPct || 0) + (target.dodgePct || 0)) / 100;
+    const dodged = Math.random() < dodgeRate;
 
     if (dodged) {
-      logs.unshift(`💨 ${target.name} อาศัย ${terrain.name} หลบการโจมตีของ ${attacker.name} ได้!`);
+      logs.unshift(`💨 ${target.name} หลบการโจมตีของ ${attacker.name} ได้!`);
       eventObj = { id: Date.now(), text: `${target.name} หลบหลีก!`, type: 'parry', damage: 0, target: target.uid };
       animTargetUids = [target.uid];
       animHits = [{ targetUid: target.uid, damage: 0, tags: ['DODGE!'] }];
@@ -1809,7 +2265,9 @@ export function executeEnemyTurn(state) {
       attacker.hp = Math.max(0, attacker.hp - counterDmg);
       totalDamageDealt += counterDmg;
       allies = allies.map((a) =>
-        a.uid === target.uid ? { ...a, parryReady: false, hp: Math.max(1, a.hp - 12), rage: Math.min(100, a.rage + 24) } : a
+        a.uid === target.uid
+          ? gainActorBankaiGauge({ ...a, parryReady: false, hp: Math.max(1, a.hp - 12) }, 15)
+          : a
       );
       logs.unshift(`🛡️ ${target.name} Parry การโจมตีของ ${attacker.name} สวนกลับ ${counterDmg.toLocaleString()} DMG!`);
       eventObj = { id: Date.now(), text: `PARRY สวนกลับ -${counterDmg}`, type: 'parry', damage: counterDmg, target: attacker.uid };
@@ -1820,13 +2278,28 @@ export function executeEnemyTurn(state) {
       sfx = 'parry';
     } else {
       const { damage, isCrit } = rollDamage(attacker, target, 1.02, terrain, null);
+      const hitSilence = target.chantingTurns > 0 && Math.random() < 0.25 ? 1 : target.silenceTurns || 0;
       allies = allies.map((a) =>
-        a.uid === target.uid ? { ...a, hp: Math.max(0, a.hp - damage), rage: Math.min(100, a.rage + 25) } : a
+        a.uid === target.uid
+          ? gainActorBankaiGauge({ ...a, hp: Math.max(0, a.hp - damage), silenceTurns: hitSilence }, 15)
+          : a
       );
-      logs.unshift(`🩸 ${attacker.name} โจมตี ${target.name} -${damage.toLocaleString()} HP`);
+      logs.unshift(
+        `🩸 ${attacker.name} โจมตี ${target.name} -${damage.toLocaleString()} HP${hitSilence > (target.silenceTurns || 0) ? ' (SILENCE!)' : ''}`
+      );
       eventObj = { id: Date.now(), text: `${target.name} ถูกตี -${damage}`, type: 'enemyHit', damage, target: target.uid };
       animTargetUids = [target.uid];
-      animHits = [{ targetUid: target.uid, damage, isCrit, tags: isCrit ? ['CRITICAL!'] : [] }];
+      animHits = [
+        {
+          targetUid: target.uid,
+          damage,
+          isCrit,
+          tags: [
+            ...(isCrit ? ['CRITICAL!'] : []),
+            ...(hitSilence > (target.silenceTurns || 0) ? ['SILENCED!'] : []),
+          ],
+        },
+      ];
       vfxType = attacker.isBoss ? 'cero' : 'slash';
       vfxColor = '#fb7185';
     }
@@ -1872,26 +2345,56 @@ export function pickBestAutoAction(state) {
   const weakTarget = livingEnemies.find((e) => e.weakElement === actor.element) || livingEnemies[0];
   const targetUid = weakTarget?.uid || null;
 
-  const anyAllyLow = state.allies.some((a) => a.hp > 0 && a.hp / a.maxHp < 0.3);
-  if (actor.bankaiTurnsLeft === 0 && (actor.rage >= 100 || anyAllyLow)) {
+  if ((actor.chantingTurns > 0 || actor.isChantingFullKido) && actor.stunTurns === 0 && actor.silenceTurns === 0) {
+    return { actionType: 'releaseChant', targetUid };
+  }
+
+  const currentBankai = actor.bankaiGauge ?? actor.rage ?? 0;
+  if (
+    isBankaiEligibleRank(actor.rarity) &&
+    !actor.isBankaiActive &&
+    actor.bankaiTurnsLeft === 0 &&
+    currentBankai >= 100
+  ) {
     return { actionType: 'bankai', targetUid };
   }
+
   if (actor.hasMask && !actor.maskToggledThisTurn && !actor.isBerserk) {
     if (actor.isMasked && actor.maskTurnsWorn >= 2) return { actionType: 'toggleMask', targetUid };
     if (!actor.isMasked && actor.maskDurability > 25 && actor.maskTurnsWorn === 0) return { actionType: 'toggleMask', targetUid };
   }
+
   const bossCharging = livingEnemies.some((e) => e.chargeTurnsLeft > 0);
   if (bossCharging && !state.allies.some((a) => a.parryReady)) {
     return { actionType: 'parry', targetUid };
   }
+
+  if (isBankaiEligibleRank(actor.rarity) && actor.bankaiTurnsLeft > 0 && actor.trueBankaiTier2 && (actor.sp ?? 0) >= 35) {
+    return { actionType: 'ultimate', targetUid };
+  }
+
   if (state.reiatsuGauge >= 100) {
     return { actionType: 'ultimate', targetUid };
   }
+
+  const spCostChant = getEffectiveSkillSpCost(actor, 35);
+  if (
+    ['C', 'B'].includes(actor.rarity) &&
+    (actor.unlockedNodes ?? actor.meridianLevel ?? 0) >= 7 &&
+    !actor.isChantingFullKido &&
+    actor.chantingTurns === 0 &&
+    (actor.sp ?? 0) >= spCostChant &&
+    Math.random() < 0.45
+  ) {
+    return { actionType: 'forbiddenChant', targetUid };
+  }
+
+  const kit = getUnitSkillKit(actor);
   const buffedEnemy = livingEnemies.find((e) => (e.buffs || []).length > 0);
-  if (actor.rarity === 'C' && buffedEnemy) {
+  if (actor.rarity === 'C' && buffedEnemy && (actor.sp ?? 0) >= kit.skill.spCost) {
     return { actionType: 'skill', targetUid: buffedEnemy.uid };
   }
-  if (actor.rarity === 'B' || actor.bankaiTurnsLeft > 0 || Math.random() < 0.65) {
+  if ((actor.sp ?? 0) >= kit.skill.spCost && (actor.rarity === 'B' || actor.bankaiTurnsLeft > 0 || Math.random() < 0.65)) {
     return { actionType: 'skill', targetUid };
   }
   return { actionType: 'basic', targetUid };

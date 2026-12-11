@@ -12,11 +12,11 @@ export const RARITY_STARS = {
 export const BATTLE_BACKDROPS = {
   zone_1: {
     id: 'zone_1',
-    label: 'โซน 1: หมู่บ้านรูกอนไก (ซากุระ)',
-    subtitle: 'Rukongai Blossom Village',
-    image: '/assets/aistudio/Gemini_Generated_Image_zb0mo4zb0mo4zb0m_d01c2e1e.jpg',
-    skyGradient: 'from-[#3c2d34] via-[#5e4648] to-[#8f6a56]',
-    groundColor: '#5c4938',
+    label: 'โซน 1: ลานประลองเซเรเทย์ (มุมมองไอโซเมตริก)',
+    subtitle: 'Seireitei Tactical Courtyard Arena',
+    image: '/assets/aistudio/Gemini_Generated_Image_2bspes2bspes2bsp_e6698596.jpeg',
+    skyGradient: 'from-[#141024] via-[#231D3B] to-[#141024]',
+    groundColor: '#4f543d',
   },
   zone_2: {
     id: 'zone_2',
@@ -94,7 +94,8 @@ export const BATTLE_BACKDROPS = {
     id: 'seireitei',
     label: 'กำแพงเมืองโซลไซตี้',
     subtitle: 'Seireitei Ramparts',
-    skyGradient: 'from-[#0b132b] via-[#1c2541] to-[#3a506b]',
+    image: '/assets/aistudio/Gemini_Generated_Image_2bspes2bspes2bsp_e6698596.jpeg',
+    skyGradient: 'from-[#141024] via-[#231D3B] to-[#141024]',
     groundColor: '#1e293b',
   },
   forest: {

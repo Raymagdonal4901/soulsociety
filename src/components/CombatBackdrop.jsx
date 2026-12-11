@@ -16,7 +16,7 @@ export function CombatBackdrop({ theme = 'seireitei', destroyed = false }) {
         <img
           src={cfg.image}
           alt={cfg.label}
-          className="absolute inset-0 w-full h-full object-cover object-[center_58%] brightness-105 contrast-105"
+          className="absolute inset-0 w-full h-full object-cover object-[center_top] brightness-105 contrast-105"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-slate-950/25 via-transparent to-slate-950/20" />
         {destroyed && (
