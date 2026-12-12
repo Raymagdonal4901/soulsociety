@@ -349,3 +349,17 @@ export function PixelMaskIcon({ className = 'w-5 h-5' }) {
     </svg>
   );
 }
+
+export function PixelBagIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg {...BASE_PROPS} className={className}>
+      <rect x="6" y="1" width="4" height="2" fill="#facc15" />
+      <rect x="5" y="3" width="6" height="2" fill="#a855f7" />
+      <rect x="3" y="5" width="10" height="9" fill="#78350f" />
+      <rect x="4" y="6" width="8" height="7" fill="#b45309" />
+      <rect x="3" y="6" width="10" height="3" fill="#d97706" />
+      <rect x="7" y="8" width="2" height="3" fill="#facc15" />
+      <rect x="4" y="12" width="8" height="1" fill="#92400e" />
+    </svg>
+  );
+}

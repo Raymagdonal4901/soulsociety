@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Swords,
   Zap,
@@ -17,10 +17,12 @@ import {
   RotateCcw,
   PackageOpen,
   ArrowRight,
-  PauseCircle,
   Hand,
+  Star,
+  ShieldAlert,
 } from 'lucide-react';
 import { getRarityVisual } from '../data/rarityEffects';
+import { getZoneSelectionConfig } from '../data/zoneSelectionConfig';
 import {
   computeShunpoTimeline,
   executeEnemyTurn,
@@ -40,9 +42,10 @@ import {
   PixelOreIcon,
   PixelSkullIcon,
   PixelScrollIcon,
-  PixelGiftIcon,
   PixelSwordIcon,
   PixelShieldIcon,
+  PixelFlaskIcon,
+  PixelMaskIcon,
 } from './PixelIcons';
 
 function playCombatSfx(sfx, muted) {
@@ -102,55 +105,86 @@ function ElementIcon({ element, className = 'w-3.5 h-3.5' }) {
   }
 }
 
-// ตำแหน่งยืนบนตารางไอโซเมตริก (Tactical Isometric Grid) ฝั่งซ้าย (พันธมิตรยมทูต / Soul Reapers)
+// ขนาดช่องตารางไอโซเมตริกให้พอดีกับตัวละคร
+const TACTICAL_TILE_SIZE = {
+  widthPct: 7.0,
+  heightPct: 4.9,
+  viewBox: '0 0 70 49',
+  points: '35,2 68,24.5 35,47 2,24.5',
+};
+
+// ตำแหน่งยืนฝั่งพันธมิตร: 5 ตำแหน่งเริ่มต้นตามภาพ + 4 ช่องว่างให้เดิน/ย้ายตำแหน่งได้
 const ALLY_FORMATION_SLOTS = [
-  { x: 41.0, y: 53.5, label: 'A1', row: 'center-front', aura: 'purple' }, // Center Leader (Purple Reiatsu Aura)
-  { x: 31.5, y: 45.5, label: 'A2', row: 'top-left', petals: true },       // Top Left (Byakuya / Senbonzakura)
-  { x: 46.0, y: 58.0, label: 'A3', row: 'right-front', ice: true },      // Right Front (Hitsugaya / Ice)
-  { x: 36.0, y: 56.5, label: 'A4', row: 'center-back' },                 // Center Back
-  { x: 27.5, y: 65.0, label: 'A5', row: 'bottom-left' },                 // Bottom Left Rear
+  { x: 41.0, y: 55.5, label: 'A1', row: 'center-leader', aura: 'purple' }, // ตัวกลาง (ออร่าม่วง)
+  { x: 31.0, y: 48.0, label: 'A2', row: 'top-left', petals: true },       // ตัวบนซ้าย
+  { x: 46.0, y: 60.5, label: 'A3', row: 'front-right', ice: true },      // ตัวหน้าขวา
+  { x: 35.5, y: 60.5, label: 'A4', row: 'mid-left' },                    // ตัวกลางซ้าย
+  { x: 27.5, y: 68.5, label: 'A5', row: 'bottom-left' },                 // ตัวล่างซ้าย
 ];
 
-// ช่องตารางไอโซเมตริกเสริมฝั่งพันธมิตร (Tactical Movement Grid Tiles - Blue Diamonds)
 const ISOMETRIC_ALLY_GRID_TILES = [
-  { x: 41.0, y: 53.5, occupied: true },
-  { x: 31.5, y: 45.5, occupied: true },
-  { x: 46.0, y: 58.0, occupied: true },
-  { x: 36.0, y: 56.5, occupied: true },
-  { x: 27.5, y: 65.0, occupied: true },
-  { x: 41.0, y: 45.5, occupied: false },
-  { x: 46.0, y: 50.0, occupied: false },
-  { x: 51.0, y: 54.0, occupied: false },
-  { x: 36.0, y: 65.0, occupied: false },
-  { x: 41.0, y: 69.0, occupied: false },
+  ...ALLY_FORMATION_SLOTS.map(({ x, y }) => ({ x, y })),
+  { x: 46.5, y: 50.0 }, // ช่องว่างหน้า-บน
+  { x: 41.0, y: 66.0 }, // ช่องว่างหน้า-ล่าง
+  { x: 22.0, y: 57.5 }, // ช่องว่างหลัง-ซ้าย
+  { x: 25.5, y: 41.5 }, // ช่องว่างหลัง-บน
 ];
 
-// ตำแหน่งยืนบนตารางไอโซเมตริก (Tactical Isometric Grid) ฝั่งขวา (ฮอลโลว์ / ศัตรู)
-function getEnemyFormationSlot(enemies = [], idx = 0) {
-  const slots = [
-    { x: 58.5, y: 36.0, isCenterBoss: true }, // Big Horned Hollow / Boss Center
-    { x: 53.5, y: 25.0 },                     // Top Rear Hollow
-    { x: 68.0, y: 28.5, aura: 'purple' },     // Upper Flank Purple Aura
-    { x: 68.0, y: 44.0, aura: 'purple' },     // Lower Front Purple Aura
-    { x: 77.0, y: 35.5, aura: 'purple' },     // Far Right Flank
-  ];
-  return slots[idx] || slots[0];
+function buildAllyTileMap(allies = [], prevMap = {}) {
+  const next = {};
+  const used = new Set();
+  for (const ally of allies) {
+    const candidate = prevMap[ally.uid];
+    if (
+      Number.isInteger(candidate) &&
+      candidate >= 0 &&
+      candidate < ISOMETRIC_ALLY_GRID_TILES.length &&
+      !used.has(candidate)
+    ) {
+      next[ally.uid] = candidate;
+      used.add(candidate);
+    }
+  }
+  for (let i = 0; i < allies.length; i += 1) {
+    const ally = allies[i];
+    if (next[ally.uid] !== undefined) continue;
+    let fallback = i % ISOMETRIC_ALLY_GRID_TILES.length;
+    if (used.has(fallback)) {
+      const openIdx = ISOMETRIC_ALLY_GRID_TILES.findIndex((_, idx) => !used.has(idx));
+      if (openIdx >= 0) fallback = openIdx;
+    }
+    next[ally.uid] = fallback;
+    used.add(fallback);
+  }
+  return next;
 }
 
-// ช่องตารางไอโซเมตริกเสริมฝั่งศัตรู (Tactical Movement Grid Tiles - Red Diamonds)
-const ISOMETRIC_ENEMY_GRID_TILES = [
-  { x: 58.5, y: 36.0, occupied: true },
-  { x: 53.5, y: 25.0, occupied: true },
-  { x: 68.0, y: 28.5, occupied: true },
-  { x: 68.0, y: 44.0, occupied: true },
-  { x: 77.0, y: 35.5, occupied: true },
-  { x: 51.0, y: 31.0, occupied: false },
-  { x: 56.0, y: 41.0, occupied: false },
-  { x: 61.0, y: 46.0, occupied: false },
+// ตำแหน่งยืนฝั่งศัตรู: จัดวางตามภาพอ้างอิง (ยืนกลางช่องสีแดง)
+const ENEMY_FORMATION_SLOTS = [
+  { x: 58.5, y: 40.5, isCenterBoss: true },      // ศัตรูหลัก/บอส (ด้านหน้า)
+  { x: 54.5, y: 30.0 },                          // ตัวบนหลัง
+  { x: 68.0, y: 34.0, aura: 'purple' },          // ตัวปีกบน
+  { x: 68.0, y: 48.5, aura: 'purple' },          // ตัวปีกล่าง
+  { x: 76.5, y: 40.5, aura: 'purple' },          // ตัวริมขวาสุด
 ];
+
+function getEnemyFormationSlot(enemies = [], idx = 0) {
+  return ENEMY_FORMATION_SLOTS[idx] || ENEMY_FORMATION_SLOTS[0];
+}
+
+const ISOMETRIC_ENEMY_GRID_TILES = ENEMY_FORMATION_SLOTS.map(({ x, y }) => ({
+  x,
+  y,
+  occupied: true,
+}));
 
 export function TacticalCombatArena({
   initialState,
+  energyCost = 4,
+  currentEnergy = 20,
+  maxEnergy = 20,
+  onRefillEnergy,
+  onSettleBattleRewards,
   onExitWithoutClaim,
   onCompleteCombat,
   onAdvanceNextStage,
@@ -163,14 +197,63 @@ export function TacticalCombatArena({
   const [actorMotion, setActorMotion] = useState(null);
   const [floatingHits, setFloatingHits] = useState([]);
   const [swapOriginUid, setSwapOriginUid] = useState(null);
+  const [allyTileByUid, setAllyTileByUid] = useState(() =>
+    buildAllyTileMap(initialState?.allies || [])
+  );
+  const [dragState, setDragState] = useState(null);
   const [showBossBanner, setShowBossBanner] = useState(() =>
     Boolean(initialState?.enemies?.some((e) => e.isBoss))
   );
+  const [battleAgainError, setBattleAgainError] = useState(null);
+  const [battleAgainLoading, setBattleAgainLoading] = useState(false);
 
   const arenaRef = useRef(null);
+  const stageRef = useRef(null);
+  const [stageRect, setStageRect] = useState(null);
   const combatRef = useRef(combat);
+  const allyTileByUidRef = useRef(allyTileByUid);
+  const justDraggedRef = useRef(false);
   const completedReportedRef = useRef(false);
+  const autoSettledRef = useRef(false);
   const timersRef = useRef([]);
+
+  useEffect(() => {
+    const normalized = buildAllyTileMap(combat.allies || [], allyTileByUidRef.current);
+    allyTileByUidRef.current = normalized;
+    setAllyTileByUid((prev) => {
+      const keysA = Object.keys(prev);
+      const keysB = Object.keys(normalized);
+      if (keysA.length === keysB.length && keysB.every((k) => prev[k] === normalized[k])) {
+        return prev;
+      }
+      return normalized;
+    });
+  }, [combat.allies]);
+
+  useEffect(() => {
+    allyTileByUidRef.current = allyTileByUid;
+  }, [allyTileByUid]);
+
+  useLayoutEffect(() => {
+    const el = arenaRef.current;
+    if (!el) return undefined;
+    const updateStageRect = () => {
+      const cw = el.clientWidth;
+      const ch = el.clientHeight;
+      if (!cw || !ch) return;
+      const targetAspect = 16 / 9;
+      if (cw / ch >= targetAspect) {
+        setStageRect({ left: 0, width: cw, height: cw / targetAspect });
+      } else {
+        const w = ch * targetAspect;
+        setStageRect({ left: (cw - w) / 2, width: w, height: ch });
+      }
+    };
+    updateStageRect();
+    const ro = new ResizeObserver(updateStageRect);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!showBossBanner) return undefined;
@@ -207,8 +290,8 @@ export function TacticalCombatArena({
       }
 
       const currCombat = combatRef.current;
-      const arenaW = arenaRef.current?.clientWidth || 900;
-      const arenaH = arenaRef.current?.clientHeight || 400;
+      const arenaW = stageRef.current?.clientWidth || arenaRef.current?.clientWidth || 900;
+      const arenaH = stageRef.current?.clientHeight || arenaRef.current?.clientHeight || 400;
 
       // หาพิกัดผู้โจมตีและเป้าหมายจากตำแหน่งปัจจุบันบนสนามรบ
       let ax = 26;
@@ -220,7 +303,9 @@ export function TacticalCombatArena({
         ay = slot.y;
       } else {
         const aIdx = (currCombat.allies || []).findIndex((a) => a.uid === animEvent.attackerUid);
-        const slot = ALLY_FORMATION_SLOTS[Math.max(0, aIdx)] || ALLY_FORMATION_SLOTS[0];
+        const tileIdx =
+          allyTileByUidRef.current[animEvent.attackerUid] ?? Math.max(0, aIdx);
+        const slot = ISOMETRIC_ALLY_GRID_TILES[tileIdx] || ALLY_FORMATION_SLOTS[0];
         ax = slot.x;
         ay = slot.y;
       }
@@ -232,7 +317,8 @@ export function TacticalCombatArena({
         if (animEvent.isEnemy) {
           const tAllyIdx = (currCombat.allies || []).findIndex((a) => a.uid === firstTargetUid);
           if (tAllyIdx >= 0) {
-            const tSlot = ALLY_FORMATION_SLOTS[tAllyIdx] || ALLY_FORMATION_SLOTS[0];
+            const tileIdx = allyTileByUidRef.current[firstTargetUid] ?? tAllyIdx;
+            const tSlot = ISOMETRIC_ALLY_GRID_TILES[tileIdx] || ALLY_FORMATION_SLOTS[0];
             tx = tSlot.x;
             ty = tSlot.y;
           }
@@ -390,27 +476,132 @@ export function TacticalCombatArena({
     return () => clearTimeout(timer);
   }, [shouldAutoAdvance, animStage, speedFactor, onAdvanceNextStage, combat]);
 
-  // คลิกตัวละครฝั่งเรา เพื่อสลับตำแหน่งยืน (แถวหน้า <-> แถวหลัง) บนสนามรบ
-  const handleRepositionAlly = (allyUid) => {
-    if (animStage !== 'idle' || combat.phase === 'VICTORY' || combat.phase === 'DEFEAT') return;
-    if (!swapOriginUid) {
-      setSwapOriginUid(allyUid);
-      return;
-    }
-    if (swapOriginUid === allyUid) {
+  // ส่งรางวัลและอัปเดตสถานะเข้าคลังอัตโนมัติทันทีที่หน้าสรุปผลจบการต่อสู้ปรากฏ
+  useEffect(() => {
+    const isModalShown =
+      ((combat?.phase === 'VICTORY' && !shouldAutoAdvance) || combat?.phase === 'DEFEAT') &&
+      animStage === 'idle';
+    if (!isModalShown || autoSettledRef.current) return;
+    autoSettledRef.current = true;
+    onSettleBattleRewards?.(combat);
+  }, [animStage, combat, onSettleBattleRewards, shouldAutoAdvance]);
+
+  // ย้ายตัวละครไปยังช่องสีฟ้าที่เลือก หรือสลับตำแหน่งเมื่อช่องนั้นมีเพื่อนร่วมทีมยืนอยู่
+  const handleMoveAllyToTile = useCallback(
+    (allyUid, targetTileIdx) => {
+      if (animStage !== 'idle' || combat.phase === 'VICTORY' || combat.phase === 'DEFEAT') return;
+      if (!allyUid || targetTileIdx < 0 || targetTileIdx >= ISOMETRIC_ALLY_GRID_TILES.length) return;
+
+      const resolved = buildAllyTileMap(combat.allies || [], allyTileByUidRef.current);
+      const fromTileIdx = resolved[allyUid];
+      if (fromTileIdx === undefined || fromTileIdx === targetTileIdx) {
+        setSwapOriginUid(null);
+        return;
+      }
+
+      const occupantEntry = Object.entries(resolved).find(
+        ([uid, tIdx]) => uid !== allyUid && tIdx === targetTileIdx
+      );
+      const nextMap = { ...resolved, [allyUid]: targetTileIdx };
+      if (occupantEntry) {
+        nextMap[occupantEntry[0]] = fromTileIdx;
+      }
+
+      allyTileByUidRef.current = nextMap;
+      setAllyTileByUid(nextMap);
       setSwapOriginUid(null);
-      return;
-    }
-    setCombat((prev) => {
-      const idxA = prev.allies.findIndex((a) => a.uid === swapOriginUid);
-      const idxB = prev.allies.findIndex((a) => a.uid === allyUid);
-      if (idxA < 0 || idxB < 0) return prev;
-      const nextAllies = [...prev.allies];
-      [nextAllies[idxA], nextAllies[idxB]] = [nextAllies[idxB], nextAllies[idxA]];
-      return { ...prev, allies: nextAllies };
-    });
-    setSwapOriginUid(null);
-  };
+    },
+    [animStage, combat.allies, combat.phase]
+  );
+
+  // คลิกตัวละครฝั่งเรา เพื่อเลือกตัวที่จะเคลื่อนย้าย หรือสลับตำแหน่งกับอีกตัว
+  const handleRepositionAlly = useCallback(
+    (allyUid) => {
+      if (animStage !== 'idle' || combat.phase === 'VICTORY' || combat.phase === 'DEFEAT') return;
+      if (!swapOriginUid) {
+        setSwapOriginUid(allyUid);
+        return;
+      }
+      if (swapOriginUid === allyUid) {
+        setSwapOriginUid(null);
+        return;
+      }
+      const resolved = buildAllyTileMap(combat.allies || [], allyTileByUidRef.current);
+      const targetTileIdx = resolved[allyUid];
+      if (targetTileIdx !== undefined) {
+        handleMoveAllyToTile(swapOriginUid, targetTileIdx);
+      } else {
+        setSwapOriginUid(null);
+      }
+    },
+    [animStage, combat.allies, combat.phase, handleMoveAllyToTile, swapOriginUid]
+  );
+
+  // ลากตัวละครฝั่งผู้เล่นไปวางบนช่องสีฟ้าใดก็ได้โดยตรง
+  const startAllyDrag = useCallback(
+    (e, allyUid) => {
+      if (e.button !== 0 || animStage !== 'idle' || combat.phase === 'VICTORY' || combat.phase === 'DEFEAT') {
+        return;
+      }
+      const stageEl = stageRef.current;
+      if (!stageEl) return;
+
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let isDragging = false;
+      let latestHoveredTile = null;
+
+      const computeStagePct = (clientX, clientY) => {
+        const rect = stageEl.getBoundingClientRect();
+        const xPct = Math.max(8, Math.min(54, ((clientX - rect.left) / rect.width) * 100));
+        const yPct = Math.max(20, Math.min(82, ((clientY - rect.top) / rect.height) * 100));
+        let bestIdx = null;
+        let bestDist = 9.5;
+        ISOMETRIC_ALLY_GRID_TILES.forEach((t, idx) => {
+          const dist = Math.hypot(t.x - xPct, t.y - yPct);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestIdx = idx;
+          }
+        });
+        return { xPct, yPct, bestIdx };
+      };
+
+      const onMove = (ev) => {
+        if (!isDragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 8) {
+          isDragging = true;
+          setSwapOriginUid(allyUid);
+        }
+        if (!isDragging) return;
+        const { xPct, yPct, bestIdx } = computeStagePct(ev.clientX, ev.clientY);
+        latestHoveredTile = bestIdx;
+        setDragState({ uid: allyUid, xPct, yPct, hoveredTileIdx: bestIdx });
+      };
+
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        if (isDragging) {
+          justDraggedRef.current = true;
+          setTimeout(() => {
+            justDraggedRef.current = false;
+          }, 50);
+          if (latestHoveredTile !== null) {
+            handleMoveAllyToTile(allyUid, latestHoveredTile);
+          } else {
+            setSwapOriginUid(null);
+          }
+          setDragState(null);
+        }
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    },
+    [animStage, combat.phase, handleMoveAllyToTile]
+  );
 
   const timeline = computeShunpoTimeline(combat, 7);
   const overdriveOpen = isOverdriveWindow(combat);
@@ -448,6 +639,8 @@ export function TacticalCombatArena({
       (activeAlly.chantingTurns > 0 || (activeAlly.sp ?? 0) >= (activeSkillKit?.ultimate?.spCost || 35))
   );
 
+  const resolvedAllyTiles = buildAllyTileMap(combat.allies || [], allyTileByUid);
+  const unitSpritePx = Math.max(44, Math.round((stageRect?.width || 1100) * 0.076));
   const activeTheme = combat.terrain?.bgTheme || 'seireitei';
   const encounterLabel = combat.isDemo
     ? 'โหมดทดสอบปาร์ตี้ 5 ตัวละคร'
@@ -462,19 +655,39 @@ export function TacticalCombatArena({
   const handleFinishAndClaim = () => {
     if (completedReportedRef.current) return;
     completedReportedRef.current = true;
-    onCompleteCombat(combat);
+    onCompleteCombat({ ...combat, alreadySettled: autoSettledRef.current });
   };
 
   const handleManualAdvanceNextZone = () => {
     if (completedReportedRef.current || !onAdvanceNextStage) return;
     completedReportedRef.current = true;
-    onAdvanceNextStage(combat, { claimBeforeAdvance: true });
+    onAdvanceNextStage({ ...combat, alreadySettled: autoSettledRef.current }, { claimBeforeAdvance: true });
   };
 
-  const handleRestartCombat = () => {
-    if (completedReportedRef.current || !onRestartDemo) return;
-    completedReportedRef.current = true;
-    onRestartDemo(combat);
+  const handleRestartCombat = async () => {
+    if (completedReportedRef.current || !onRestartDemo || battleAgainLoading) return;
+    setBattleAgainError(null);
+    const repeatCost = combat.isDemo
+      ? 0
+      : combat.isDailyBossBounty && combat.phase === 'VICTORY'
+        ? getZoneSelectionConfig(combat.zoneStage || 1).energyCost
+        : energyCost;
+    if (repeatCost > 0 && currentEnergy < repeatCost) {
+      setBattleAgainError(`พลังงานไม่พอสำหรับต่อสู้อีกครั้ง (ต้องการ ${repeatCost} Energy · คงเหลือ ${currentEnergy}/${maxEnergy})`);
+      return;
+    }
+
+    setBattleAgainLoading(true);
+    try {
+      const res = await onRestartDemo({ ...combat, alreadySettled: autoSettledRef.current });
+      if (res && res.ok === false) {
+        setBattleAgainError(res.error || 'ไม่สามารถเริ่มรอบใหม่ได้');
+        return;
+      }
+      completedReportedRef.current = true;
+    } finally {
+      setBattleAgainLoading(false);
+    }
   };
 
   return (
@@ -484,9 +697,23 @@ export function TacticalCombatArena({
       {/* ===================================================================== */}
       <div
         ref={arenaRef}
-        className="relative h-[480px] sm:h-[540px] md:h-[620px] w-full overflow-hidden border-b-2 border-[#FACC15]/60 bg-[#141024]"
+        className="relative isolate aspect-[16/10] sm:aspect-auto sm:h-[540px] md:h-[620px] w-full overflow-hidden border-b-2 border-[#FACC15]/60 bg-[#141024]"
       >
-        <CombatBackdrop theme={activeTheme} destroyed={combat.terrain?.destroyed} />
+        <div
+          ref={stageRef}
+          style={
+            stageRect
+              ? {
+                  position: 'absolute',
+                  left: `${stageRect.left}px`,
+                  top: 0,
+                  width: `${stageRect.width}px`,
+                  height: `${stageRect.height}px`,
+                }
+              : { position: 'absolute', inset: 0 }
+          }
+        >
+          <CombatBackdrop theme={activeTheme} destroyed={combat.terrain?.destroyed} />
 
         {/* Floating Top Header: Ornate Gold Wings "TURN ORDER" Bar (Centered) */}
         <div className="absolute top-2.5 sm:top-3 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center pointer-events-auto max-w-[94%]">
@@ -618,39 +845,77 @@ export function TacticalCombatArena({
         {/* ------------------------------------------------------------- */}
         {/* Left Side: Blue Isometric Diamond Grid Tiles */}
         {ISOMETRIC_ALLY_GRID_TILES.map((tile, i) => {
-          const isSelectedForSwap = swapOriginUid && !tile.occupied;
+          const occupantUid = Object.keys(resolvedAllyTiles).find(
+            (uid) => resolvedAllyTiles[uid] === i
+          );
+          const isOccupied = Boolean(occupantUid);
+          const isOriginTile = Boolean(swapOriginUid && occupantUid === swapOriginUid);
+          const isDragTarget = dragState?.hoveredTileIdx === i;
+          const canMoveHere = Boolean(swapOriginUid && !isOriginTile);
           return (
-            <div
+            <button
               key={`ally_tile_${i}`}
+              type="button"
               onClick={() => {
                 if (swapOriginUid) {
-                  handleRepositionAlly(swapOriginUid);
+                  handleMoveAllyToTile(swapOriginUid, i);
                 }
               }}
+              title={
+                canMoveHere
+                  ? isOccupied
+                    ? 'คลิกเพื่อสลับตำแหน่งกับตัวละครในช่องนี้'
+                    : 'คลิกเพื่อย้ายตัวละครมาที่ช่องนี้'
+                  : undefined
+              }
               style={{
                 position: 'absolute',
                 left: `${tile.x}%`,
                 top: `${tile.y}%`,
                 transform: 'translate(-50%, -50%)',
-                width: '68px',
-                height: '36px',
-                zIndex: Math.round(tile.y) - 6,
+                width: `${TACTICAL_TILE_SIZE.widthPct}%`,
+                height: `${TACTICAL_TILE_SIZE.heightPct}%`,
+                zIndex: canMoveHere ? Math.round(tile.y) + 2 : Math.round(tile.y) - 6,
                 cursor: swapOriginUid ? 'pointer' : 'default',
               }}
+              className="bg-transparent border-0 p-0"
             >
-              <svg viewBox="0 0 68 36" className="w-full h-full">
+              <svg viewBox={TACTICAL_TILE_SIZE.viewBox} preserveAspectRatio="none" className="w-full h-full">
                 <polygon
-                  points="34,2 66,18 34,34 2,18"
-                  fill={isSelectedForSwap ? 'rgba(56, 189, 248, 0.38)' : 'rgba(56, 189, 248, 0.16)'}
-                  stroke={isSelectedForSwap ? '#7dd3fc' : '#38bdf8'}
-                  strokeWidth={isSelectedForSwap ? '2' : '1.5'}
-                  className="transition-all duration-300"
+                  points={TACTICAL_TILE_SIZE.points}
+                  fill={
+                    isDragTarget
+                      ? 'rgba(250, 204, 21, 0.42)'
+                      : isOriginTile
+                        ? 'rgba(34, 211, 238, 0.34)'
+                        : canMoveHere
+                          ? 'rgba(56, 189, 248, 0.3)'
+                          : isOccupied
+                            ? 'rgba(56, 189, 248, 0.18)'
+                            : 'rgba(56, 189, 248, 0.08)'
+                  }
+                  stroke={
+                    isDragTarget
+                      ? '#FACC15'
+                      : isOriginTile
+                        ? '#22d3ee'
+                        : canMoveHere
+                          ? '#7dd3fc'
+                          : isOccupied
+                            ? '#38bdf8'
+                            : 'rgba(56, 189, 248, 0.55)'
+                  }
+                  strokeWidth={isDragTarget || isOriginTile ? '2.4' : canMoveHere ? '2' : '1.5'}
+                  strokeDasharray={!isOccupied && !canMoveHere ? '4 3' : undefined}
+                  className="transition-all duration-200"
                   style={{
-                    filter: 'drop-shadow(0 0 8px rgba(56, 189, 248, 0.75))',
+                    filter: isDragTarget
+                      ? 'drop-shadow(0 0 10px rgba(250, 204, 21, 0.9))'
+                      : 'drop-shadow(0 0 6px rgba(56, 189, 248, 0.7))',
                   }}
                 />
               </svg>
-            </div>
+            </button>
           );
         })}
 
@@ -663,20 +928,20 @@ export function TacticalCombatArena({
               left: `${tile.x}%`,
               top: `${tile.y}%`,
               transform: 'translate(-50%, -50%)',
-              width: '68px',
-              height: '36px',
+              width: `${TACTICAL_TILE_SIZE.widthPct}%`,
+              height: `${TACTICAL_TILE_SIZE.heightPct}%`,
               zIndex: Math.round(tile.y) - 6,
               pointerEvents: 'none',
             }}
           >
-            <svg viewBox="0 0 68 36" className="w-full h-full">
+            <svg viewBox={TACTICAL_TILE_SIZE.viewBox} preserveAspectRatio="none" className="w-full h-full">
               <polygon
-                points="34,2 66,18 34,34 2,18"
-                fill="rgba(244, 63, 94, 0.22)"
+                points={TACTICAL_TILE_SIZE.points}
+                fill="rgba(244, 63, 94, 0.18)"
                 stroke="#f43f5e"
-                strokeWidth="1.5"
+                strokeWidth="1.6"
                 style={{
-                  filter: 'drop-shadow(0 0 8px rgba(244, 63, 94, 0.75))',
+                  filter: 'drop-shadow(0 0 6px rgba(244, 63, 94, 0.7))',
                 }}
               />
             </svg>
@@ -685,43 +950,57 @@ export function TacticalCombatArena({
 
         {/* Left Side: Player 5-Character Staggered 2.5D Ground Formation */}
         {combat.allies.map((ally, idx) => {
-          const pos = ALLY_FORMATION_SLOTS[idx] || ALLY_FORMATION_SLOTS[0];
+          const tileIdx = resolvedAllyTiles[ally.uid] ?? idx;
+          const pos = ISOMETRIC_ALLY_GRID_TILES[tileIdx] || ALLY_FORMATION_SLOTS[0];
+          const slotVisual = ALLY_FORMATION_SLOTS[tileIdx] || {};
           const isTurn = ally.uid === combat.activeUid && combat.phase === 'PLAYER_INPUT';
           const isMovingActor = actorMotion && !actorMotion.isEnemy && actorMotion.uid === ally.uid;
           const isDashing = isMovingActor && animStage === 'move';
           const isStriking = isMovingActor && animStage === 'vfx';
           const isSwapSelected = swapOriginUid === ally.uid;
+          const isDragging = dragState?.uid === ally.uid;
+          const displayX = isDragging ? dragState.xPct : pos.x;
+          const displayY = isDragging ? dragState.yPct : pos.y;
           const hitInfo =
             animStage === 'impact' ? floatingHits.find((h) => h.targetUid === ally.uid) : null;
           const hpPct = Math.max(0, Math.min(100, Math.round((ally.hp / ally.maxHp) * 100)));
 
-          const activeTransform = isMovingActor
-            ? `translate(-50%, -50%) translate3d(${actorMotion.dx}px, ${actorMotion.dy}px, 0) scale(1.12)`
-            : isTurn && animStage === 'idle' && ally.hp > 0
-              ? 'translate(-50%, -50%) translate3d(14px, 0, 0) scale(1.04)'
-              : 'translate(-50%, -50%) translate3d(0, 0, 0)';
+          const activeTransform = isDragging
+            ? 'translate(-50%, -94%) scale(1.1)'
+            : isMovingActor
+              ? `translate(-50%, -94%) translate3d(${actorMotion.dx}px, ${actorMotion.dy}px, 0) scale(1.12)`
+              : isTurn && animStage === 'idle' && ally.hp > 0
+                ? 'translate(-50%, -94%) scale(1.03)'
+                : 'translate(-50%, -94%) translate3d(0, 0, 0)';
 
           return (
             <button
               key={ally.uid}
               type="button"
-              onClick={() => handleRepositionAlly(ally.uid)}
-              title="คลิกเพื่อสลับตำแหน่งแถวหน้า-หลัง"
-              style={{
-                left: `${pos.x}%`,
-                top: `${pos.y}%`,
-                zIndex: isMovingActor ? 95 : Math.round(pos.y),
-                transform: activeTransform,
-                transition: `transform ${Math.round(240 * speedFactor)}ms cubic-bezier(0.22, 1, 0.36, 1)`,
+              onPointerDown={(e) => startAllyDrag(e, ally.uid)}
+              onClick={() => {
+                if (justDraggedRef.current) return;
+                handleRepositionAlly(ally.uid);
               }}
-              className={`absolute flex flex-col items-center cursor-pointer bg-transparent border-0 p-0 ${
-                ally.hp <= 0 ? 'opacity-35 grayscale' : ''
-              }`}
+              title="คลิกหรือลากเพื่อย้าย/สลับตำแหน่งบนช่องสีฟ้า"
+              style={{
+                left: `${displayX}%`,
+                top: `${displayY}%`,
+                zIndex: isDragging ? 99 : isMovingActor ? 95 : Math.round(displayY),
+                transform: activeTransform,
+                transition: isDragging
+                  ? 'none'
+                  : `left ${Math.round(220 * speedFactor)}ms ease, top ${Math.round(220 * speedFactor)}ms ease, transform ${Math.round(240 * speedFactor)}ms cubic-bezier(0.22, 1, 0.36, 1)`,
+                touchAction: 'none',
+              }}
+              className={`absolute flex flex-col items-center bg-transparent border-0 p-0 ${
+                isDragging ? 'cursor-grabbing' : 'cursor-grab'
+              } ${ally.hp <= 0 ? 'opacity-35 grayscale' : ''}`}
             >
-              {/* Slim Overhead Green HP Bar + Element Icon */}
+              {/* Slim Overhead Green HP Bar + Element Icon (Floats above sprite without shifting foot anchor) */}
               <div
-                className={`mb-0.5 flex flex-col items-center gap-0.5 bg-slate-950/80 px-1 py-0.5 rounded border shadow-sm ${
-                  isSwapSelected ? 'border-cyan-400' : 'border-slate-800/90'
+                className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-1 flex flex-col items-center gap-0.5 bg-slate-950/85 px-1 py-0.5 rounded border shadow-sm pointer-events-none ${
+                  isSwapSelected ? 'border-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.85)]' : 'border-slate-800/90'
                 }`}
               >
                 <div className="flex items-center gap-1">
@@ -742,8 +1021,12 @@ export function TacticalCombatArena({
 
               {/* Sprite + Foot Ground Shadow + Turn Halo + Running/Strike/Hit Motion */}
               <div
-                style={!isDashing && !isStriking && ally.hp > 0 ? { animationDelay: `${idx * 0.28}s` } : undefined}
-                className={`relative ${
+                style={{
+                  width: `${unitSpritePx}px`,
+                  height: `${unitSpritePx}px`,
+                  ...(!isDashing && !isStriking && ally.hp > 0 ? { animationDelay: `${idx * 0.28}s` } : {}),
+                }}
+                className={`relative flex items-center justify-center ${
                   hitInfo && !hitInfo.isHeal && hitInfo.damage > 0
                     ? 'animate-combat-hit'
                     : isDashing
@@ -758,46 +1041,54 @@ export function TacticalCombatArena({
 
                 {/* Shunpo Speed Trail Shadow when dashing */}
                 {isDashing && (
-                  <div className="absolute -left-5 top-1 opacity-40 blur-[1px] pointer-events-none scale-95">
-                    <div className="-scale-x-100">
+                  <div
+                    style={{ width: `${unitSpritePx}px`, height: `${unitSpritePx}px` }}
+                    className="absolute -left-5 top-1 opacity-40 blur-[1px] pointer-events-none scale-95"
+                  >
+                    <div className="-scale-x-100 w-full h-full">
                       <CharacterAvatar
                         char={{
                           ...ally,
                           equippedMask: ally.isMasked ? ally.equippedMask : null,
                           releaseStage: ally.bankaiTurnsLeft > 0 && ally.faction === 'arrancar' ? 2 : 1,
                         }}
-                        sizeClass="w-14 h-14 sm:w-16 sm:h-16"
+                        sizeClass="w-full h-full"
+                        noMargin
                       />
                     </div>
                   </div>
                 )}
 
                 {/* Purple Reiatsu Aura for Leader or specific aura slot */}
-                {pos.aura === 'purple' && ally.hp > 0 && (
+                {slotVisual.aura === 'purple' && ally.hp > 0 && (
                   <div className="absolute -inset-4 rounded-full bg-[radial-gradient(circle,rgba(168,85,247,0.85)_0%,rgba(147,51,234,0.45)_50%,transparent_75%)] blur-[4px] animate-pulse pointer-events-none" />
                 )}
                 {/* Cherry Blossom Petals (Byakuya style) */}
-                {pos.petals && ally.hp > 0 && (
+                {slotVisual.petals && ally.hp > 0 && (
                   <>
                     <span className="absolute -top-3 -left-2 text-xs animate-bounce pointer-events-none">🌸</span>
                     <span className="absolute -bottom-1 -right-2 text-[10px] animate-pulse pointer-events-none">🌸</span>
                   </>
                 )}
                 {/* Ice/Frost Aura (Hitsugaya style) */}
-                {pos.ice && ally.hp > 0 && (
+                {slotVisual.ice && ally.hp > 0 && (
                   <>
                     <div className="absolute -inset-2 rounded-full bg-cyan-400/25 blur-[3px] pointer-events-none" />
                     <span className="absolute -top-3 right-0 text-xs pointer-events-none">❄️</span>
                   </>
                 )}
 
-                {isTurn && ally.hp > 0 && (
-                  <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-14 sm:w-16 h-3.5 rounded-full bg-[#FACC15]/40 border-2 border-[#FACC15] shadow-[0_0_14px_rgba(251,191,36,0.9)] pointer-events-none animate-pulse" />
+                {isSwapSelected && (
+                  <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[88%] h-[24%] rounded-full bg-cyan-400/35 border-2 border-cyan-300 shadow-[0_0_14px_rgba(34,211,238,0.95)] pointer-events-none animate-pulse" />
+                )}
+
+                {isTurn && ally.hp > 0 && !isSwapSelected && (
+                  <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[82%] h-[22%] rounded-full bg-[#FACC15]/40 border-2 border-[#FACC15] shadow-[0_0_12px_rgba(251,191,36,0.9)] pointer-events-none animate-pulse" />
                 )}
                 {ally.parryReady && (
                   <div className="absolute -inset-1 rounded-full border-2 border-emerald-400/80 pointer-events-none" />
                 )}
-                <div className="-scale-x-100">
+                <div className="-scale-x-100 w-full h-full">
                   <CharacterAvatar
                     char={{
                       ...ally,
@@ -805,19 +1096,20 @@ export function TacticalCombatArena({
                       releaseStage: ally.bankaiTurnsLeft > 0 && ally.faction === 'arrancar' ? 2 : 1,
                     }}
                     animated={ally.hp > 0}
-                    sizeClass="w-14 h-14 sm:w-16 sm:h-16"
+                    sizeClass="w-full h-full"
+                    noMargin
                   />
                 </div>
               </div>
 
-              {/* Status Micro-Tags */}
+              {/* Status Micro-Tags (Float below feet without shifting foot anchor) */}
               {(ally.bankaiTurnsLeft > 0 ||
                 ally.chantingTurns > 0 ||
                 ally.silenceTurns > 0 ||
                 ally.isMasked ||
                 ally.stunTurns > 0 ||
                 ally.isBerserk) && (
-                <div className="mt-0.5 flex flex-wrap items-center justify-center gap-0.5">
+                <div className="absolute top-full left-1/2 -translate-x-1/2 mt-0.5 flex flex-wrap items-center justify-center gap-0.5 pointer-events-none whitespace-nowrap">
                   {(ally.bankaiTurnsLeft > 0 || ally.isMasked || ally.stunTurns > 0 || ally.isBerserk) && (
                     <span
                       className={`px-1.5 py-0.5 rounded-[3px] border border-black/60 text-[10px] font-bold tracking-wide uppercase leading-none ${
@@ -856,7 +1148,7 @@ export function TacticalCombatArena({
               {hitInfo && (
                 <div
                   key={hitInfo.key}
-                  className="absolute -top-6 left-1/2 z-40 pointer-events-none text-center animate-combat-float whitespace-nowrap"
+                  className="absolute -top-10 left-1/2 z-40 pointer-events-none text-center animate-combat-float whitespace-nowrap"
                 >
                   {hitInfo.tags?.map((tg, i) => (
                     <div key={i} className="text-[10px] font-black text-amber-300 drop-shadow-[0_2px_3px_rgba(0,0,0,0.95)]">
@@ -890,8 +1182,8 @@ export function TacticalCombatArena({
           const hpPct = Math.max(0, Math.min(100, Math.round((enemy.hp / enemy.maxHp) * 100)));
 
           const enemyTransform = isMovingEnemy
-            ? `translate(-50%, -50%) translate3d(${actorMotion.dx}px, ${actorMotion.dy}px, 0) scale(1.12)`
-            : 'translate(-50%, -50%) translate3d(0, 0, 0)';
+            ? `translate(-50%, -94%) translate3d(${actorMotion.dx}px, ${actorMotion.dy}px, 0) scale(1.12)`
+            : 'translate(-50%, -94%) translate3d(0, 0, 0)';
 
           const isTargetSelected = isAlive && combat.selectedTargetUid === enemy.uid;
 
@@ -913,9 +1205,9 @@ export function TacticalCombatArena({
                 !isAlive ? 'opacity-20 grayscale pointer-events-none' : 'pointer-events-auto cursor-pointer'
               }`}
             >
-              {/* Slim Overhead Red HP Bar + Weakness Element */}
+              {/* Slim Overhead Red HP Bar + Weakness Element (Floats above sprite without shifting foot anchor) */}
               <div
-                className={`mb-0.5 px-1 py-0.5 rounded bg-slate-950/85 shadow-sm flex flex-col items-center gap-0.5 ${
+                className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-1 py-0.5 rounded bg-slate-950/85 shadow-sm flex flex-col items-center gap-0.5 pointer-events-none ${
                   isTargetSelected
                     ? 'border-2 border-[#FACC15] shadow-[0_0_14px_rgba(250,204,21,0.8)]'
                     : enemy.isBoss
@@ -925,7 +1217,7 @@ export function TacticalCombatArena({
               >
                 <div className="flex items-center gap-1">
                   {enemy.isBoss && (
-                    <span className="text-[10px] font-bold text-amber-300 leading-none tracking-tight">
+                    <span className="text-[10px] font-bold text-amber-300 leading-none tracking-tight whitespace-nowrap">
                       👑 BOSS
                     </span>
                   )}
@@ -941,7 +1233,7 @@ export function TacticalCombatArena({
                   </div>
                   <ElementIcon element={enemy.weakElement} className="w-2.5 h-2.5 shrink-0" />
                 </div>
-                <div className={`text-[10px] font-pixel font-bold tabular-nums leading-none ${
+                <div className={`text-[10px] font-pixel font-bold tabular-nums leading-none whitespace-nowrap ${
                   enemy.isBoss ? 'text-amber-200' : 'text-slate-200'
                 }`}>
                   {(enemy.hp ?? 0).toLocaleString()}/{(enemy.maxHp ?? 100).toLocaleString()}
@@ -970,14 +1262,15 @@ export function TacticalCombatArena({
 
                 {/* Boss glowing floor ring */}
                 {enemy.isBoss && isAlive && (
-                  <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-16 sm:w-[74px] h-3.5 rounded-full bg-rose-500/35 border-2 border-amber-300/90 shadow-[0_0_16px_rgba(244,63,94,0.9)] pointer-events-none" />
+                  <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[82%] h-[22%] rounded-full bg-rose-500/35 border-2 border-amber-300/90 shadow-[0_0_14px_rgba(244,63,94,0.9)] pointer-events-none" />
                 )}
 
                 <img
                   src={enemy.image}
                   alt={enemy.name}
                   referrerPolicy="no-referrer"
-                  className={`relative z-10 object-contain [image-rendering:pixelated] w-16 h-16 sm:w-[74px] sm:h-[74px] ${
+                  style={{ width: `${unitSpritePx}px`, height: `${unitSpritePx}px` }}
+                  className={`relative z-10 object-contain [image-rendering:pixelated] ${
                     enemy.isBoss
                       ? 'drop-shadow-[0_0_12px_rgba(244,63,94,0.95)] drop-shadow-[0_0_5px_rgba(251,191,36,0.85)]'
                       : 'drop-shadow-[0_6px_10px_rgba(0,0,0,0.85)]'
@@ -985,7 +1278,7 @@ export function TacticalCombatArena({
                 />
 
                 {enemy.chargeTurnsLeft > 0 && (
-                  <div className="mt-0.5 px-1.5 py-0.5 rounded-[3px] bg-rose-950/95 border border-rose-400 text-[10px] font-bold text-rose-200 flex items-center gap-0.5 whitespace-nowrap leading-none">
+                  <div className="absolute top-full left-1/2 -translate-x-1/2 mt-0.5 px-1.5 py-0.5 rounded-[3px] bg-rose-950/95 border border-rose-400 text-[10px] font-bold text-rose-200 flex items-center gap-0.5 whitespace-nowrap leading-none pointer-events-none">
                     <AlertTriangle className="w-2.5 h-2.5 text-amber-300" />
                     CHARGING!
                   </div>
@@ -996,7 +1289,7 @@ export function TacticalCombatArena({
               {hitInfo && (
                 <div
                   key={hitInfo.key}
-                  className="absolute -top-8 left-1/2 z-40 pointer-events-none text-center animate-combat-float whitespace-nowrap"
+                  className="absolute -top-12 left-1/2 z-40 pointer-events-none text-center animate-combat-float whitespace-nowrap"
                 >
                   <div className="flex flex-col items-center">
                     {hitInfo.tags?.map((tg, i) => (
@@ -1092,123 +1385,150 @@ export function TacticalCombatArena({
           </div>
         )}
 
+        </div>
+
+        {/* Floating Move Mode Instruction Pill */}
+        {swapOriginUid && !dragState && (
+          <div className="absolute bottom-7 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-3 py-1 rounded-full bg-[#120d1b]/95 border border-cyan-400/80 text-[11px] font-bold text-cyan-200 shadow-[0_4px_16px_rgba(0,0,0,0.85)] whitespace-nowrap">
+            <span>คลิกช่องสีฟ้าว่างเพื่อย้าย หรือคลิกเพื่อนร่วมทีมเพื่อสลับตำแหน่ง</span>
+            <button
+              type="button"
+              onClick={() => setSwapOriginUid(null)}
+              className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] cursor-pointer"
+            >
+              ยกเลิก
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ===================================================================== */}
-      {/* 2. BOTTOM BATTLE HUD COMMAND BAR (Dark Indigo #141024 / Gold #FACC15)  */}
+      {/* 2. BOTTOM BATTLE HUD COMMAND BAR (Ornate Navy/Gold RPG Frame)         */}
       {/* ===================================================================== */}
-      <div className="relative p-2.5 sm:p-3.5 bg-[#141024] border-t-2 border-[#FACC15] shadow-[0_-8px_24px_rgba(0,0,0,0.85)]">
-        {/* Floating Top-Left Location Badge */}
-        <div className="absolute -top-3 left-4 sm:left-6 z-20 px-3 py-0.5 bg-[#231D3B] border-2 border-[#FACC15] rounded text-[11px] sm:text-xs font-black text-[#FACC15] shadow-lg tracking-wider flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#FACC15] animate-ping" />
-          <span>นำเราเทย์</span>
+      <div className="relative px-2.5 sm:px-4 py-2.5 bg-gradient-to-b from-[#201f3d] via-[#17162e] to-[#100f22] border-t-2 border-[#d4af37] shadow-[0_-8px_24px_rgba(0,0,0,0.9)]">
+        {/* Subtle inner gold hairline frame + Japanese wave accent */}
+        <div className="pointer-events-none absolute inset-1 border border-[#c8a24b]/40 rounded-[2px]" />
+        <svg
+          viewBox="0 0 240 60"
+          className="pointer-events-none absolute right-2 bottom-0 w-56 h-14 text-indigo-300/10"
+          fill="none"
+        >
+          <path d="M10,55 Q40,25 70,55 T130,55 T190,55 T240,55" stroke="currentColor" strokeWidth="2" />
+          <path d="M35,58 Q65,34 95,58 T155,58 T215,58" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+
+        {/* Top-Left Beveled Location Tab */}
+        <div
+          className="absolute -top-[23px] left-3 sm:left-5 z-20 px-5 py-0.5 bg-gradient-to-b from-[#252647] to-[#171830] border-t-2 border-x-2 border-[#d4af37] text-[11px] sm:text-xs font-bold text-slate-100 shadow-[0_-2px_10px_rgba(0,0,0,0.75)] tracking-wide"
+          style={{ clipPath: 'polygon(8% 0%, 92% 0%, 100% 100%, 0% 100%)' }}
+        >
+          <span>เซเรเทย์</span>
         </div>
 
         {activeAlly && activeSkillKit && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 sm:gap-3 items-center pt-1.5">
-            {/* Left (5 cols): Active Hero Portrait + Teammates Strip */}
-            <div className="lg:col-span-5 flex items-center gap-2 overflow-x-auto pb-1">
-              {/* Active Character Card (Prominent Gold Framed) */}
-              <div className="shrink-0 w-[96px] sm:w-[104px] rounded-lg p-1.5 bg-[#231D3B] border-2 border-[#FACC15] shadow-[0_0_16px_rgba(250,204,21,0.5)] flex flex-col items-center">
-                <div className="relative w-16 h-16 sm:w-18 sm:h-18 bg-[#141024] rounded border border-[#FACC15]/80 overflow-hidden flex items-center justify-center">
-                  <CharacterAvatar
-                    char={{
-                      ...activeAlly,
-                      equippedMask: activeAlly.isMasked ? activeAlly.equippedMask : null,
-                      releaseStage: activeAlly.bankaiTurnsLeft > 0 && activeAlly.faction === 'arrancar' ? 2 : 1,
-                    }}
-                    sizeClass="w-14 h-14 sm:w-16 sm:h-16"
-                  />
-                  {/* Top-Left Sword Icon Badge */}
-                  <div className="absolute top-1 left-1 bg-[#141024]/90 border border-[#FACC15] px-1 rounded text-[9px] font-bold text-[#FACC15] flex items-center">
-                    ⚔️
-                  </div>
-                  {activeAlly.bankaiTurnsLeft > 0 && (
-                    <span className="absolute bottom-0 inset-x-0 bg-[#FACC15] text-slate-950 text-[8px] font-black text-center leading-tight">
-                      BANKAI
-                    </span>
-                  )}
-                </div>
-                {/* Active HP/SP Bars */}
-                <div className="w-full mt-1.5 space-y-1 tabular-nums text-[9px]">
-                  <div className="flex items-center gap-1">
-                    <span className="font-bold text-emerald-300 w-3.5">HP</span>
-                    <div className="flex-1 h-1.5 bg-[#141024] rounded-sm overflow-hidden border border-black/80">
+          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 pt-0.5">
+            {/* Left: Uniform Squad Portrait Row (Active Gold-Framed + Teammates) */}
+            <div className="flex items-end gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 shrink-0">
+              {[activeAlly, ...combat.allies.filter((u) => u.uid !== activeAlly.uid).slice(0, 4)].map(
+                (unit, slotIdx) => {
+                  const isActiveUnit = slotIdx === 0;
+                  const uHpPct = Math.max(0, Math.min(100, Math.round((unit.hp / unit.maxHp) * 100)));
+                  const uSpPct = Math.max(
+                    0,
+                    Math.min(100, Math.round(((unit.sp ?? 100) / (unit.maxSp || 100)) * 100))
+                  );
+                  return (
+                    <button
+                      key={`hud_squad_${unit.uid}`}
+                      type="button"
+                      onClick={isActiveUnit ? undefined : () => handleRepositionAlly(unit.uid)}
+                      title={
+                        isActiveUnit
+                          ? `${unit.name} (กำลังสั่งการ)`
+                          : `คลิกเพื่อสลับตำแหน่ง: ${unit.name}`
+                      }
+                      className={`shrink-0 w-[66px] sm:w-[74px] flex flex-col items-stretch p-1 rounded-[5px] text-left transition ${
+                        isActiveUnit
+                          ? 'bg-gradient-to-b from-[#3b2f45] to-[#1c182c] border-2 border-[#f3c65f] shadow-[0_0_14px_rgba(243,198,95,0.5)] cursor-default'
+                          : unit.hp <= 0
+                            ? 'bg-[#17182c] border border-slate-700 opacity-40 grayscale cursor-pointer'
+                            : 'bg-gradient-to-b from-[#262a48] to-[#16182c] border-2 border-[#7682ad] hover:border-[#f3c65f]/85 cursor-pointer'
+                      }`}
+                    >
+                      {/* Square Close-Up Bust Portrait Frame */}
                       <div
-                        className="h-full bg-emerald-400 transition-all duration-300"
-                        style={{
-                          width: `${Math.max(0, Math.min(100, Math.round((activeAlly.hp / activeAlly.maxHp) * 100)))}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <span className="font-bold text-purple-300 w-3.5">SP</span>
-                    <div className="flex-1 h-1.5 bg-[#141024] rounded-sm overflow-hidden border border-black/80">
-                      <div
-                        className="h-full bg-gradient-to-r from-purple-500 to-fuchsia-400 transition-all duration-300"
-                        style={{
-                          width: `${Math.max(0, Math.min(100, Math.round(((activeAlly.sp ?? 100) / (activeAlly.maxSp || 100)) * 100)))}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Teammates Squad Strip */}
-              <div className="flex items-center gap-1.5 min-w-0">
-                {combat.allies
-                  .filter((u) => u.uid !== activeAlly.uid)
-                  .slice(0, 4)
-                  .map((u) => {
-                    const uHpPct = Math.max(0, Math.min(100, Math.round((u.hp / u.maxHp) * 100)));
-                    const uSpPct = Math.max(0, Math.min(100, Math.round(((u.sp ?? 100) / (u.maxSp || 100)) * 100)));
-                    return (
-                      <div
-                        key={`team_mate_${u.uid}`}
-                        onClick={() => handleRepositionAlly(u.uid)}
-                        className={`shrink-0 w-[68px] sm:w-[74px] rounded-md p-1 bg-[#231D3B] border transition cursor-pointer hover:border-[#FACC15]/80 ${
-                          u.hp <= 0 ? 'border-slate-800 opacity-40 grayscale' : 'border-purple-500/35'
+                        className={`relative w-full aspect-square rounded-[3px] overflow-hidden flex items-center justify-center border ${
+                          isActiveUnit
+                            ? 'bg-gradient-to-b from-[#33273d] to-[#181426] border-[#d4af37]/80'
+                            : 'bg-gradient-to-b from-[#2b3154] to-[#171a30] border-[#4b5680]'
                         }`}
-                        title={`คลิกเพื่อสลับตำแหน่งหรือสั่งการ: ${u.name}`}
                       >
-                        <div className="relative flex items-center justify-center bg-[#141024] rounded p-0.5 border border-purple-500/20">
+                        <div className="scale-[1.45] translate-y-[18%] pointer-events-none">
                           <CharacterAvatar
                             char={{
-                              ...u,
-                              equippedMask: u.isMasked ? u.equippedMask : null,
-                              releaseStage: u.bankaiTurnsLeft > 0 && u.faction === 'arrancar' ? 2 : 1,
+                              ...unit,
+                              equippedMask: unit.isMasked ? unit.equippedMask : null,
+                              releaseStage: unit.bankaiTurnsLeft > 0 && unit.faction === 'arrancar' ? 2 : 1,
                             }}
-                            sizeClass="w-9 h-9 sm:w-10 sm:h-10"
+                            sizeClass="w-16 h-16"
                           />
-                          <span className="absolute top-0.5 right-0.5">
-                            <ElementIcon element={u.element} className="w-2.5 h-2.5" />
-                          </span>
                         </div>
-                        <div className="mt-1 space-y-0.5 tabular-nums text-[8px]">
-                          <div className="h-1 bg-[#141024] rounded-sm overflow-hidden border border-black/60">
-                            <div className="h-full bg-emerald-400" style={{ width: `${uHpPct}%` }} />
+
+                        {/* Top-Left Role / Sword Mini Badge */}
+                        {(isActiveUnit || unit.equippedWeapon) && (
+                          <span className="absolute top-0.5 left-0.5 w-3.5 h-3.5 rounded-[2px] bg-[#141024]/85 border border-[#d4af37]/70 flex items-center justify-center text-[8px] leading-none">
+                            ⚔️
+                          </span>
+                        )}
+
+                        {/* Bottom-Right Element Crest */}
+                        <span className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-[#101224]/90 border border-slate-500/70 flex items-center justify-center shadow">
+                          <ElementIcon element={unit.element} className="w-2.5 h-2.5" />
+                        </span>
+
+                        {unit.bankaiTurnsLeft > 0 && (
+                          <span className="absolute bottom-0 inset-x-0 bg-[#FACC15] text-slate-950 text-[7px] font-black text-center leading-tight">
+                            BANKAI
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Uniform HP & SP Micro-Bars */}
+                      <div className="mt-1 space-y-0.5 tabular-nums text-[8px] leading-none">
+                        <div className="flex items-center gap-1">
+                          <span className="font-black text-[#86efac] w-3 shrink-0">HP</span>
+                          <div className="flex-1 h-1.5 bg-[#0b0b18] rounded-[2px] overflow-hidden border border-black/80">
+                            <div
+                              className="h-full bg-gradient-to-r from-emerald-500 to-lime-400 transition-all duration-300"
+                              style={{ width: `${uHpPct}%` }}
+                            />
                           </div>
-                          <div className="h-1 bg-[#141024] rounded-sm overflow-hidden border border-black/60">
-                            <div className="h-full bg-purple-400" style={{ width: `${uSpPct}%` }} />
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <span className="font-black text-[#d8b4fe] w-3 shrink-0">SP</span>
+                          <div className="flex-1 h-1.5 bg-[#0b0b18] rounded-[2px] overflow-hidden border border-black/80">
+                            <div
+                              className="h-full bg-gradient-to-r from-purple-500 to-fuchsia-400 transition-all duration-300"
+                              style={{ width: `${uSpPct}%` }}
+                            />
                           </div>
                         </div>
                       </div>
-                    );
-                  })}
-              </div>
+                    </button>
+                  );
+                }
+              )}
             </div>
 
-            {/* Center (3 cols): 2x2 Tactical Command Buttons */}
-            <div className="lg:col-span-3 grid grid-cols-2 gap-1.5 sm:gap-2">
+            {/* Center: 2x2 Beveled Tactical Command Buttons */}
+            <div className="grid grid-cols-2 gap-1.5 w-full lg:w-[236px] shrink-0">
               {/* 1. Attack (โจมตี) */}
               <button
                 type="button"
                 disabled={!isPlayerTurn || animStage !== 'idle' || showBossBanner}
                 onClick={() => handleManualAction('basic')}
                 title={activeSkillKit.basic.desc}
-                className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-md bg-[#2b1626] border-2 border-[#FACC15] hover:bg-[#3d1d36] text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition shadow-[0_2px_8px_rgba(0,0,0,0.6)]"
+                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-[5px] bg-gradient-to-b from-[#6e2827] to-[#471617] border border-[#d8a75c] hover:brightness-115 text-amber-50 text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition shadow-[inset_0_1px_0_rgba(255,220,160,0.25),0_2px_6px_rgba(0,0,0,0.7)]"
               >
                 <PixelSwordIcon className="w-4 h-4 text-[#FACC15] shrink-0" />
                 <span className="truncate">โจมตี</span>
@@ -1218,20 +1538,27 @@ export function TacticalCombatArena({
               {(() => {
                 const skillCost = activeSkillKit.skill.spCost || 24;
                 const enoughSp = (activeAlly.sp ?? 0) >= skillCost;
-                const label = activeAlly.meridianPath === 'A' ? 'วิถีมาร' : activeAlly.bankaiTurnsLeft > 0 ? 'ท่าบังไค' : 'ชิไค';
+                const label =
+                  activeAlly.meridianPath === 'A'
+                    ? 'วิถีมาร'
+                    : activeAlly.bankaiTurnsLeft > 0
+                      ? 'ท่าบังไค'
+                      : 'ชิไค';
                 return (
                   <button
                     type="button"
                     disabled={!isPlayerTurn || animStage !== 'idle' || showBossBanner || !enoughSp}
                     onClick={() => handleManualAction('skill')}
                     title={`${activeSkillKit.skill.name} — ${activeSkillKit.skill.desc} (ใช้ ${skillCost} SP)`}
-                    className="flex items-center justify-between gap-1 px-2.5 py-2.5 rounded-md bg-[#231D3B] border border-[#FACC15]/80 hover:border-[#FACC15] hover:bg-[#2d254c] text-purple-100 text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition shadow-[0_2px_8px_rgba(0,0,0,0.6)]"
+                    className="flex items-center justify-between gap-1 px-2.5 py-2 rounded-[5px] bg-gradient-to-b from-[#30285e] to-[#1e183d] border border-[#7b88c4] hover:border-[#d4af37] hover:brightness-115 text-purple-100 text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition shadow-[inset_0_1px_0_rgba(190,200,255,0.2),0_2px_6px_rgba(0,0,0,0.7)]"
                   >
                     <span className="flex items-center gap-1 truncate">
                       <Sparkles className="w-3.5 h-3.5 text-purple-300 shrink-0" />
                       <span className="truncate">{label}</span>
                     </span>
-                    <span className="text-[10px] font-pixel text-[#FACC15] shrink-0 tabular-nums">{skillCost}</span>
+                    <span className="text-[9px] font-pixel text-[#FACC15] shrink-0 tabular-nums">
+                      {skillCost}
+                    </span>
                   </button>
                 );
               })()}
@@ -1240,52 +1567,54 @@ export function TacticalCombatArena({
               <button
                 type="button"
                 disabled={animStage !== 'idle' || showBossBanner}
-                onClick={() => setSwapOriginUid(activeAlly.uid)}
-                title="คลิกเพื่อสลับช่องยืนหรือขยับตำแหน่งบนตารางไอโซเมตริก"
-                className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-[#231D3B] border hover:border-[#FACC15] text-xs font-bold cursor-pointer transition shadow-[0_2px_8px_rgba(0,0,0,0.6)] ${
-                  swapOriginUid ? 'border-[#FACC15] text-[#FACC15] bg-[#2d254c]' : 'border-purple-400/60 text-slate-200'
+                onClick={() => setSwapOriginUid((prev) => (prev ? null : activeAlly.uid))}
+                title="คลิกเพื่อเลือกช่องสีฟ้าปลายทาง หรือลากตัวละครไปวางบนช่องสีฟ้า"
+                className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-[5px] bg-gradient-to-b from-[#252d4f] to-[#171d35] border hover:border-[#d4af37] hover:brightness-115 text-xs font-bold cursor-pointer transition shadow-[inset_0_1px_0_rgba(180,200,255,0.16),0_2px_6px_rgba(0,0,0,0.7)] ${
+                  swapOriginUid ? 'border-[#FACC15] text-[#FACC15]' : 'border-[#6a78a8] text-slate-100'
                 }`}
               >
                 <ArrowRight className="w-4 h-4 text-[#FACC15] shrink-0" />
                 <span className="truncate">เคลื่อนที่</span>
               </button>
 
-              {/* 4. Item / Consumable / Counter (ไอเทม) */}
+              {/* 4. Item / Counter (ไอเทม) */}
               <button
                 type="button"
                 disabled={!isPlayerTurn || animStage !== 'idle' || showBossBanner}
                 onClick={() => handleManualAction('parry')}
                 title="ไอเทม / ตั้งท่าสวนกลับ (Parry) ลดดาเมจ 50% และเคาน์เตอร์การโจมตีศัตรู"
-                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-[#231D3B] border border-emerald-400/70 hover:border-[#FACC15] hover:bg-[#2d254c] text-emerald-200 text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition shadow-[0_2px_8px_rgba(0,0,0,0.6)]"
+                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-[5px] bg-gradient-to-b from-[#252d4f] to-[#171d35] border border-[#6a78a8] hover:border-[#d4af37] hover:brightness-115 text-slate-100 text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition shadow-[inset_0_1px_0_rgba(180,200,255,0.16),0_2px_6px_rgba(0,0,0,0.7)]"
               >
-                <PixelShieldIcon className="w-4 h-4 text-emerald-300 shrink-0" />
+                <PixelShieldIcon className="w-4 h-4 text-amber-300 shrink-0" />
                 <span className="truncate">ไอเทม</span>
               </button>
             </div>
 
-            {/* Right (4 cols): Dual Energy Meters + Circular Bankai Medallion */}
-            <div className="lg:col-span-4 flex items-center gap-3">
+            {/* Right: Dual Energy Meters + Ornate Circular Bankai Medallion */}
+            <div className="flex items-center gap-2.5 flex-1 min-w-0">
               <div className="flex-1 min-w-0 space-y-2 tabular-nums">
-                {/* Bankai Meter Bar with Gold/Purple Lightning Beam */}
+                {/* Bankai Meter Bar */}
                 <div>
-                  <div className="flex items-center justify-between text-[11px] font-bold mb-1">
-                    <span className="text-[#FACC15] flex items-center gap-1 truncate">
-                      <Flame className="w-3.5 h-3.5 text-purple-300 shrink-0" />
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold mb-1">
+                    <Flame className="w-3.5 h-3.5 text-amber-300 drop-shadow-[0_0_6px_rgba(192,132,252,0.9)] shrink-0" />
+                    <span className="text-amber-100 truncate">
                       {activeUnitCanBankai
                         ? `เกจบังไค: ${activeBankaiGauge}% (พร้อมปลดปล่อย)`
                         : `สายวิถีมาร (Rank ${activeAlly.rarity})`}
                     </span>
                   </div>
-                  <div className="relative h-4 rounded-md bg-[#141024] border-2 border-[#FACC15] overflow-hidden shadow-[0_0_12px_rgba(250,204,21,0.45)]">
+                  <div className="relative h-3.5 rounded-full bg-[#0f0d1e] border border-[#d4af37] overflow-hidden shadow-[0_0_12px_rgba(250,204,21,0.35)]">
                     <div
-                      className="h-full bg-gradient-to-r from-purple-700 via-fuchsia-500 to-[#FACC15] transition-all duration-300 shadow-[0_0_10px_rgba(250,204,21,0.8)]"
+                      className="h-full bg-gradient-to-r from-purple-700 via-fuchsia-500 to-amber-300 transition-all duration-300 shadow-[0_0_12px_rgba(250,204,21,0.85)]"
                       style={{
                         width: `${!activeUnitCanBankai ? 0 : activeAlly.bankaiTurnsLeft > 0 ? 100 : activeBankaiGauge}%`,
                       }}
                     />
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                      <span className="text-[9px] font-black tracking-wider text-white drop-shadow-[0_1px_2px_rgba(0,0,0,1)]">
-                        {activeAlly.bankaiTurnsLeft > 0 ? `BANKAI ACTIVE (${activeAlly.bankaiTurnsLeft}T)` : `${activeBankaiGauge}% READY`}
+                      <span className="text-[8px] font-black tracking-wider text-white drop-shadow-[0_1px_2px_rgba(0,0,0,1)]">
+                        {activeAlly.bankaiTurnsLeft > 0
+                          ? `BANKAI ACTIVE (${activeAlly.bankaiTurnsLeft}T)`
+                          : `${activeBankaiGauge}% READY`}
                       </span>
                     </div>
                   </div>
@@ -1293,13 +1622,15 @@ export function TacticalCombatArena({
 
                 {/* Full Chant Segmented Spirit Bar (4 Cyan Cells) */}
                 <div>
-                  <div className="flex items-center justify-between text-[11px] font-bold mb-1">
-                    <span className="text-cyan-300 flex items-center gap-1 truncate">
-                      <Sparkles className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                      {activeAlly.chantingTurns > 0 ? 'ร่ายคำร่ายเต็มบท: 1/1 เทิร์น' : 'ร่ายคำร่ายเต็มบท: 0/1 เทิร์น'}
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold mb-1">
+                    <Sparkles className="w-3.5 h-3.5 text-cyan-300 drop-shadow-[0_0_6px_rgba(34,211,238,0.8)] shrink-0" />
+                    <span className="text-slate-100 truncate">
+                      {activeAlly.chantingTurns > 0
+                        ? 'ร่ายคำร่ายเต็มบท: 1/1 เทิร์น'
+                        : 'ร่ายคำร่ายเต็มบท: 0/1 เทิร์น'}
                     </span>
                   </div>
-                  <div className="grid grid-cols-4 gap-1.5">
+                  <div className="grid grid-cols-4 gap-1">
                     {[0, 1, 2, 3].map((segIdx) => {
                       const lit =
                         !activeUnitCanBankai &&
@@ -1309,10 +1640,10 @@ export function TacticalCombatArena({
                       return (
                         <div
                           key={`chant_seg_${segIdx}`}
-                          className={`h-2.5 rounded-sm border transition-all ${
+                          className={`h-2.5 rounded-[3px] border transition-all ${
                             lit
-                              ? 'bg-gradient-to-r from-cyan-400 to-sky-300 border-cyan-200 shadow-[0_0_8px_rgba(34,211,238,0.75)]'
-                              : 'bg-[#141024] border-slate-700/80'
+                              ? 'bg-gradient-to-r from-cyan-400 to-sky-300 border-cyan-100 shadow-[0_0_8px_rgba(34,211,238,0.8)]'
+                              : 'bg-[#101226] border-cyan-500/35'
                           }`}
                         />
                       );
@@ -1321,29 +1652,41 @@ export function TacticalCombatArena({
                 </div>
               </div>
 
-              {/* Far Right: Circular Glowing BANKAI Medallion Button */}
+              {/* Far Right: Ornate Crossed-Swords Circular BANKAI Medallion */}
               {activeUnitCanBankai ? (
                 <button
                   type="button"
                   disabled={!canTriggerBankai && activeAlly.bankaiTurnsLeft <= 0}
                   onClick={() => handleManualAction('bankai')}
                   title="ปลดปล่อยสวัสดิกะ (BANKAI) — เพิ่มพลังทุกสถานะ +40%!"
-                  className={`shrink-0 w-20 h-20 sm:w-22 sm:h-22 rounded-full border-2 flex flex-col items-center justify-center text-center p-1 cursor-pointer transition ${
+                  className={`relative shrink-0 w-[86px] h-[86px] rounded-full border-2 flex flex-col items-center justify-end pb-1.5 text-center cursor-pointer transition ${
                     canTriggerBankai
-                      ? 'bg-gradient-to-b from-purple-800 via-[#231D3B] to-amber-900 border-[#FACC15] text-[#FACC15] shadow-[0_0_24px_rgba(250,204,21,0.85)] animate-pulse scale-105'
+                      ? 'bg-gradient-to-b from-[#4d2875] via-[#2a1a4a] to-[#573417] border-[#f3c65f] shadow-[0_0_24px_rgba(250,204,21,0.85)] animate-pulse scale-105'
                       : activeAlly.bankaiTurnsLeft > 0
-                        ? 'bg-[#231D3B] border-[#FACC15] text-amber-200'
-                        : 'bg-[#231D3B] border-purple-500/40 text-slate-400 opacity-80'
+                        ? 'bg-[#2a1f45] border-[#f3c65f] shadow-[0_0_14px_rgba(250,204,21,0.5)]'
+                        : 'bg-[#1e1a36] border-[#a88a44]/60 opacity-80'
                   }`}
                 >
-                  <div className="relative mb-0.5">
-                    <PixelSwordIcon className="w-5 h-5 text-[#FACC15]" />
-                    <Sparkles className="w-3 h-3 text-cyan-300 absolute -top-1 -right-2 animate-ping" />
-                  </div>
-                  <span className="text-[8px] font-bold leading-tight text-amber-100">
+                  {/* Crossed Katana Crest SVG */}
+                  <svg
+                    viewBox="0 0 64 64"
+                    className="absolute inset-1.5 w-[74px] h-[74px] pointer-events-none"
+                  >
+                    <polygon
+                      points="32,4 58,32 32,60 6,32"
+                      fill="rgba(168,85,247,0.22)"
+                      stroke="#d4af37"
+                      strokeWidth="1.5"
+                    />
+                    <line x1="16" y1="48" x2="48" y2="12" stroke="#f8fafc" strokeWidth="3" strokeLinecap="round" />
+                    <line x1="48" y1="48" x2="16" y2="12" stroke="#e9d5ff" strokeWidth="3" strokeLinecap="round" />
+                    <line x1="14" y1="42" x2="22" y2="50" stroke="#f3c65f" strokeWidth="2.5" strokeLinecap="round" />
+                    <line x1="50" y1="42" x2="42" y2="50" stroke="#f3c65f" strokeWidth="2.5" strokeLinecap="round" />
+                  </svg>
+                  <span className="relative z-10 text-[8px] font-black leading-none text-amber-100 drop-shadow-[0_1px_2px_rgba(0,0,0,1)]">
                     ปลดปล่อยสวัสดิกะ
                   </span>
-                  <span className="font-serif font-black text-[11px] sm:text-xs tracking-wider text-[#FACC15]">
+                  <span className="relative z-10 font-serif font-black text-[12px] leading-tight tracking-wider text-[#FACC15] drop-shadow-[0_2px_3px_rgba(0,0,0,1)]">
                     BANKAI
                   </span>
                 </button>
@@ -1363,17 +1706,17 @@ export function TacticalCombatArena({
                       ? 'มหาคำร่ายต้องห้าม: ชาร์จ 1 เทิร์น เพื่อยิงเวท 300% ทะลุเกราะ 100%'
                       : 'ตัวละคร Rank C/B ไม่สามารถใช้บังไคได้ (เปิดจุดชีพจรที่ 7 เพื่อปลดล็อกมหาคำร่าย)'
                   }
-                  className={`shrink-0 w-20 h-20 sm:w-22 sm:h-22 rounded-full border-2 flex flex-col items-center justify-center text-center p-1 cursor-pointer transition ${
+                  className={`relative shrink-0 w-[86px] h-[86px] rounded-full border-2 flex flex-col items-center justify-center text-center p-1 cursor-pointer transition ${
                     canTriggerFullChant
                       ? 'bg-gradient-to-b from-cyan-800 via-[#231D3B] to-purple-900 border-cyan-300 text-cyan-200 shadow-[0_0_24px_rgba(34,211,238,0.75)] animate-pulse scale-105'
-                      : 'bg-[#231D3B] border-cyan-500/40 text-slate-400 opacity-80'
+                      : 'bg-[#1d1c36] border-cyan-500/45 text-slate-300 opacity-85'
                   }`}
                 >
                   <PixelScrollIcon className="w-5 h-5 text-cyan-300 mb-0.5" />
                   <span className="text-[8px] font-bold leading-tight text-cyan-100">
                     {activeAlly.chantingTurns > 0 ? 'ปลดปล่อยคำร่าย' : 'มหาคำร่าย'}
                   </span>
-                  <span className="font-serif font-black text-[11px] sm:text-xs tracking-wider text-cyan-300">
+                  <span className="font-serif font-black text-[11px] tracking-wider text-cyan-300 leading-tight">
                     {activeAlly.chantingTurns > 0 ? '300% TRUE' : 'FULL CHANT'}
                   </span>
                 </button>
@@ -1626,7 +1969,7 @@ export function TacticalCombatArena({
         );
       })()}
 
-      {/* Zone Clear / Boss Defeat / Full-Team Defeat Loot Summary Modal (Auto-Stopped) */}
+      {/* Victory & Loot Summary Modal */}
       {((combat.phase === 'VICTORY' && !shouldAutoAdvance) || combat.phase === 'DEFEAT') &&
         animStage === 'idle' &&
         (() => {
@@ -1634,28 +1977,34 @@ export function TacticalCombatArena({
           const loot = combat.totalLoot || combat.stageLoot || {};
           const weaponDrops = loot.weapons || [];
           const maskDrops = loot.masks || [];
-          const hasEquipmentDrops = weaponDrops.length > 0 || maskDrops.length > 0;
-          const hasAnyMaterialDrops =
-            (loot.soul || 0) > 0 ||
-            (loot.exp || 0) > 0 ||
-            (loot.soulShard || 0) > 0 ||
-            (loot.windSpiritPowder || 0) > 0 ||
-            (loot.tatteredScripture || 0) > 0 ||
-            (loot.reishiOre || 0) > 0 ||
-            (loot.highReishiOre || 0) > 0 ||
-            (loot.highWindPowder || 0) > 0 ||
-            (loot.hollowCore || 0) > 0 ||
-            (loot.swordFragment || 0) > 0 ||
-            (loot.bossSoulCore || 0) > 0 ||
-            (loot.kingSoulCore || 0) > 0 ||
-            (loot.hellTicket || 0) > 0 ||
-            (loot.protectionScroll || 0) > 0;
+          const zoneCfg = getZoneSelectionConfig(combat.zoneStage || 1);
+          const deadAllies = (combat.allies || []).filter((a) => (a.hp ?? 0) <= 0).length;
+          const earnedStars = !isVictory ? 0 : deadAllies === 0 ? 3 : deadAllies === 1 ? 2 : 1;
+          const refundEnergy = Math.max(0, energyCost - 1);
+          const repeatCost = combat.isDemo
+            ? 0
+            : combat.isDailyBossBounty && isVictory
+              ? zoneCfg.energyCost
+              : energyCost;
+          const hasEnoughForAgain = combat.isDemo || currentEnergy >= repeatCost;
 
-          const victoryTitle = hasBossInStage
-            ? combat.encounterType === 'zone'
-              ? `ผ่านโซน ${combat.zoneStage} & ปราบบอสสำเร็จ!`
-              : 'ปราบบอสประจำด่านสำเร็จ!'
-            : `ผ่านโซน ${combat.zoneStage} สำเร็จ!`;
+          const materialLootCards = [
+            { key: 'reishiOre', count: loot.reishiOre || 0, label: 'หินวิญญาณ', icon: 'ore', border: 'border-sky-400/50' },
+            { key: 'hollowWhiteShard', count: loot.hollowWhiteShard || 0, label: 'เศษหน้ากาก', icon: 'mask', border: 'border-slate-400/55' },
+            { key: 'soulShard', count: loot.soulShard || 0, label: 'เศษวิญญาณ', icon: 'shard', border: 'border-cyan-400/50' },
+            { key: 'windSpiritPowder', count: loot.windSpiritPowder || 0, label: 'ผงสายลม', icon: 'shard', border: 'border-emerald-400/50' },
+            { key: 'soulInk', count: loot.soulInk || 0, label: 'หมึกวิญญาณ', icon: 'ink', border: 'border-purple-400/60' },
+            { key: 'highSoulInk', count: loot.highSoulInk || 0, label: 'หมึกวิญญาณสูง', icon: 'ink', border: 'border-[#FACC15]/70' },
+            { key: 'tatteredScripture', count: loot.tatteredScripture || 0, label: 'คัมภีร์วิถีมาร', icon: 'scroll', border: 'border-amber-400/60' },
+            { key: 'hollowCore', count: loot.hollowCore || 0, label: 'แกนวิญญาณฮอลโลว์', icon: 'core', border: 'border-purple-400/70' },
+            { key: 'bossSoulCore', count: loot.bossSoulCore || 0, label: 'แกนวิญญาณหายาก', icon: 'core', border: 'border-[#FACC15]/75' },
+            { key: 'kingSoulCore', count: loot.kingSoulCore || 0, label: 'แกนวิญญาณราชันย์', icon: 'kingCore', border: 'border-fuchsia-400/80' },
+            { key: 'highReishiOre', count: loot.highReishiOre || 0, label: 'หินวิญญาณสูง', icon: 'ore', border: 'border-amber-300/60' },
+            { key: 'highWindPowder', count: loot.highWindPowder || 0, label: 'ผงลมขั้นสูง', icon: 'shard', border: 'border-teal-400/60' },
+            { key: 'swordFragment', count: loot.swordFragment || 0, label: 'เศษดาบวิญญาณ', icon: 'sword', border: 'border-indigo-400/60' },
+            { key: 'hellTicket', count: loot.hellTicket || 0, label: 'บัตรประตูนรก', icon: 'ticket', border: 'border-purple-400/60' },
+            { key: 'protectionScroll', count: loot.protectionScroll || 0, label: 'ยันต์คุ้มครอง', icon: 'scroll', border: 'border-emerald-400/60' },
+          ].filter((entry) => entry.count > 0);
 
           const canAdvanceZoneManually =
             isVictory &&
@@ -1665,300 +2014,288 @@ export function TacticalCombatArena({
             (combat.zoneStage || 1) < 10;
 
           return (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-              <div
-                className={`pixel-frame max-w-lg w-full p-5 text-center space-y-4 ${
-                  !isVictory ? 'border-rose-500' : ''
-                }`}
-              >
+            <div className="fixed inset-0 z-[200] bg-black/88 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+              <div className="relative max-w-2xl w-full rounded-2xl bg-[#141024] border-2 border-[#FACC15] shadow-[0_0_45px_rgba(250,204,21,0.22)] p-4 sm:p-5 text-center space-y-4">
+                {/* Stars & Ribbon Header */}
                 <div className="flex flex-col items-center gap-2">
+                  <div className="flex items-center justify-center gap-2 -mt-1">
+                    {[1, 2, 3].map((idx) => (
+                      <Star
+                        key={idx}
+                        className={`${idx === 2 ? 'w-9 h-9 -mt-2' : 'w-7 h-7'} transition-all ${
+                          idx <= earnedStars
+                            ? 'text-[#FACC15] fill-[#FACC15] drop-shadow-[0_0_12px_rgba(250,204,21,0.75)]'
+                            : 'text-slate-700 fill-slate-800/70'
+                        }`}
+                      />
+                    ))}
+                  </div>
+
                   <div
-                    className={`w-14 h-14 pixel-slot flex items-center justify-center ${
-                      isVictory ? 'border-amber-400' : 'border-rose-500'
+                    className={`px-6 py-1.5 rounded-full border-2 shadow-lg flex items-center gap-2 ${
+                      isVictory
+                        ? 'bg-gradient-to-r from-[#2e1065] via-[#581c87] to-[#2e1065] border-[#FACC15]'
+                        : 'bg-gradient-to-r from-rose-950 via-red-900 to-rose-950 border-rose-400'
                     }`}
                   >
                     {isVictory ? (
-                      <Trophy className="w-7 h-7 text-amber-400" />
+                      <Trophy className="w-5 h-5 text-[#FACC15]" />
                     ) : (
-                      <Skull className="w-7 h-7 text-rose-400" />
+                      <Skull className="w-5 h-5 text-rose-300" />
+                    )}
+                    <h3 className="text-base sm:text-lg font-black text-white tracking-wide">
+                      {combat.isDemo
+                        ? isVictory
+                          ? 'ชัยชนะโหมดทดสอบ! (VICTORY)'
+                          : 'ปาร์ตี้พ่ายแพ้ (DEFEAT)'
+                        : isVictory
+                          ? 'ชัยชนะ! (VICTORY)'
+                          : 'พ่ายแพ้ (DEFEAT)'}
+                    </h3>
+                  </div>
+
+                  <p className="text-xs text-slate-200 font-semibold tabular-nums">
+                    {combat.encounterType === 'zone'
+                      ? `โซน ${combat.zoneStage}: ${zoneCfg.name}`
+                      : encounterLabel}{' '}
+                    · (ใช้พลังงาน: {combat.isDemo ? 0 : energyCost} Energy) · {combat.turnNumber} เทิร์น
+                  </p>
+
+                  {isVictory && (loot.bossesDefeated || 0) > 0 && (combat.zoneStage || 1) < 10 && !combat.isDemo && (
+                    <span className="px-3 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/50 text-[11px] font-black text-emerald-300">
+                      ✓ ปราบบอสสำเร็จ · ปลดล็อกโซน {(combat.zoneStage || 1) + 1} แล้ว!
+                    </span>
+                  )}
+
+                  {!isVictory && !combat.isDemo && (
+                    <div className="w-full rounded-xl bg-amber-950/60 border border-[#FACC15]/70 px-3 py-2 text-xs font-bold text-amber-200 flex items-center justify-center gap-2">
+                      <PixelFlaskIcon className="w-4 h-4 shrink-0" />
+                      <span>
+                        ระบบคุ้มครองพลังงาน: คืนให้ +{refundEnergy} Energy (หักสุทธิเพียง 1 Energy)
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Party EXP Section */}
+                <div className="rounded-xl bg-[#231D3B] border border-[#FACC15]/35 p-3 space-y-2.5 text-left">
+                  <div className="flex items-center justify-between text-xs border-b border-white/10 pb-1.5">
+                    <span className="font-black text-[#FACC15]">สมาชิกหน่วยต่อสู้ (Party EXP)</span>
+                    <span className="text-[11px] font-bold text-sky-300 tabular-nums">
+                      +{(loot.exp || 0).toLocaleString()} EXP ต่อตัว
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    {(combat.allies || []).slice(0, 5).map((ally) => {
+                      const hpPct = ally.maxHp > 0 ? Math.max(0, Math.min(100, Math.round((ally.hp / ally.maxHp) * 100))) : 0;
+                      const isKo = (ally.hp ?? 0) <= 0;
+                      return (
+                        <div
+                          key={ally.uid}
+                          className="rounded-lg bg-[#141024] border border-purple-400/35 p-2 flex flex-col items-center text-center gap-1"
+                        >
+                          <div className="relative">
+                            <CharacterAvatar
+                              char={{ ...ally, rarity: ally.rank || ally.rarity }}
+                              sizeClass="w-12 h-12"
+                              noMargin
+                            />
+                            {!combat.isDemo && (loot.exp || 0) > 0 && (
+                              <span className="absolute -top-1 -right-2 px-1.5 py-0.5 rounded-full bg-[#FACC15] text-[#141024] text-[9px] font-black shadow">
+                                +{loot.exp} EXP
+                              </span>
+                            )}
+                          </div>
+                          <div className="w-full min-w-0">
+                            <div className="text-[10px] font-black text-white truncate">
+                              {ally.name}
+                            </div>
+                            <div className="text-[9px] font-bold text-slate-400">
+                              Lv.{ally.level || 1} · {isKo ? 'หมดสติ' : `${hpPct}% HP`}
+                            </div>
+                            <div className="mt-1 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${isKo ? 'bg-rose-500' : 'bg-[#FACC15]'}`}
+                                style={{ width: `${Math.max(isKo ? 12 : 0, hpPct)}%` }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Rewards & Loot Section */}
+                <div className="rounded-xl bg-[#231D3B] border border-[#FACC15]/45 p-3 space-y-2.5 text-left">
+                  <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+                    <span className="text-xs font-black text-[#FACC15] flex items-center gap-1.5">
+                      <PackageOpen className="w-4 h-4" />
+                      <span>รางวัลและไอเทมที่ได้รับ (Rewards &amp; Loot)</span>
+                    </span>
+                    {!combat.isDemo && (
+                      <span className="text-[10px] font-bold text-emerald-300">
+                        ส่งเข้าคลังเก็บของอัตโนมัติ ✓
+                      </span>
                     )}
                   </div>
 
-                  <span className="inline-flex items-center gap-1.5 font-pixel text-[10px] font-bold text-slate-300">
-                    <PauseCircle className="w-3.5 h-3.5 text-amber-300" />
-                    AUTO PAUSED
-                  </span>
-                </div>
-
-                <div>
-                  <h3
-                    className={`text-xl font-black ${
-                      isVictory ? 'text-amber-300' : 'text-rose-400'
-                    }`}
-                  >
-                    {combat.isDemo
-                      ? isVictory
-                        ? 'คว้าชัยชนะในโหมดทดสอบ!'
-                        : 'ปาร์ตี้พ่ายแพ้ (ตายทั้งทีม)'
-                      : isVictory
-                        ? victoryTitle
-                        : 'กองทัพพ่ายแพ้ (ตายทั้งทีม)'}
-                  </h3>
-                  <p className="text-xs font-pixel text-slate-300 mt-1 tabular-nums">
-                    {encounterLabel} · {combat.turnNumber} TURNS ·{' '}
-                    {(combat.totalDamageDealt ?? 0).toLocaleString()} DMG
-                  </p>
-                  {((loot.stagesCleared || 0) > 0 || (loot.enemiesDefeated || 0) > 0) && (
-                    <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
-                      ผ่าน {loot.stagesCleared || 0} ด่าน · กำจัด {loot.enemiesDefeated || 0} ตัว
-                      {(loot.bossesDefeated || 0) > 0
-                        ? ` · บอส ${loot.bossesDefeated} ตัว`
-                        : ''}
-                    </p>
-                  )}
-                </div>
-
-                {/* Loot Drops Box */}
-                <div className="pixel-slot p-3.5 text-left space-y-3">
-                  <div className="flex items-center justify-between border-b-2 border-[#352a48] pb-2">
-                    <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
-                      <PackageOpen className="w-4 h-4 text-amber-400" />
-                      ของที่ดรอปได้
-                    </span>
-                    <span className="text-[10px] text-slate-400">
-                      {combat.terrain?.destroyed ? 'ทะเลเพลิงวิญญาณ' : combat.terrain?.name}
-                    </span>
-                  </div>
-
                   {combat.isDemo ? (
-                    <div className="text-xs text-slate-300 py-1">
+                    <div className="text-xs text-slate-300 py-2 text-center">
                       จบการทดสอบปาร์ตี้ 5 ตัวละครเรียบร้อย
                     </div>
                   ) : (
-                    <>
-                      {hasAnyMaterialDrops ? (
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 tabular-nums font-pixel text-xs">
-                          {(loot.soul || 0) > 0 && (
-                            <div className="pixel-slot flex items-center gap-2 px-2.5 py-2">
-                              <PixelCoinIcon className="w-5 h-5 shrink-0" />
-                              <div>
-                                <div className="text-[10px] font-bold text-slate-400">$SOUL</div>
-                                <div className="font-bold text-amber-300">
-                                  +{(loot.soul || 0).toLocaleString()}
-                                </div>
-                              </div>
-                            </div>
-                          )}
-                          {(loot.exp || 0) > 0 && (
-                            <div className="pixel-slot flex items-center gap-2 px-2.5 py-2">
-                              <PixelGiftIcon className="w-5 h-5 shrink-0" />
-                              <div>
-                                <div className="text-[10px] font-bold text-slate-400">EXP</div>
-                                <div className="font-bold text-sky-300">
-                                  +{(loot.exp || 0).toLocaleString()}
-                                </div>
-                              </div>
-                            </div>
-                          )}
-                          {(loot.soulShard || 0) > 0 && (
-                            <div className="pixel-slot flex items-center gap-2 px-2.5 py-2">
-                              <PixelShardIcon className="w-5 h-5 shrink-0" />
-                              <div>
-                                <div className="text-[10px] font-bold text-slate-400">SHARD</div>
-                                <div className="font-bold text-cyan-200">+{loot.soulShard}</div>
-                              </div>
-                            </div>
-                          )}
-                          {(loot.reishiOre || 0) > 0 && (
-                            <div className="pixel-slot flex items-center gap-2 px-2.5 py-2">
-                              <PixelOreIcon className="w-5 h-5 shrink-0" />
-                              <div>
-                                <div className="text-[10px] font-bold text-slate-400">ORE</div>
-                                <div className="font-bold text-orange-200">+{loot.reishiOre}</div>
-                              </div>
-                            </div>
-                          )}
-                          {(loot.hollowCore || 0) > 0 && (
-                            <div className="pixel-slot flex items-center gap-2 px-2.5 py-2">
-                              <PixelSkullIcon className="w-5 h-5 shrink-0" />
-                              <div>
-                                <div className="text-[10px] font-bold text-slate-400">CORE</div>
-                                <div className="font-bold text-rose-300">+{loot.hollowCore}</div>
-                              </div>
-                            </div>
-                          )}
-                          {(loot.hellTicket || 0) > 0 && (
-                            <div className="pixel-slot flex items-center gap-2 px-2.5 py-2">
-                              <PixelTicketIcon className="w-5 h-5 shrink-0" />
-                              <div>
-                                <div className="text-[10px] font-bold text-slate-400">TICKET</div>
-                                <div className="font-bold text-purple-200">+{loot.hellTicket}</div>
-                              </div>
-                            </div>
-                          )}
-                          {(loot.windSpiritPowder || 0) > 0 && (
-                            <div className="pixel-slot flex items-center gap-2 px-2.5 py-2">
-                              <PixelShardIcon className="w-5 h-5 shrink-0" />
-                              <div>
-                                <div className="text-[10px] font-bold text-slate-400">ผงสายลม</div>
-                                <div className="font-bold text-emerald-300">+{loot.windSpiritPowder}</div>
-                              </div>
-                            </div>
-                          )}
-                          {(loot.tatteredScripture || 0) > 0 && (
-                            <div className="pixel-slot flex items-center gap-2 px-2.5 py-2">
-                              <PixelScrollIcon className="w-5 h-5 shrink-0" />
-                              <div>
-                                <div className="text-[10px] font-bold text-slate-400">คัมภีร์วิถีมาร</div>
-                                <div className="font-bold text-sky-300">+{loot.tatteredScripture}</div>
-                              </div>
-                            </div>
-                          )}
-                          {(loot.highReishiOre || 0) > 0 && (
-                            <div className="pixel-slot flex items-center gap-2 px-2.5 py-2">
-                              <PixelOreIcon className="w-5 h-5 shrink-0" />
-                              <div>
-                                <div className="text-[10px] font-bold text-slate-400">แร่ระดับสูง</div>
-                                <div className="font-bold text-amber-200">+{loot.highReishiOre}</div>
-                              </div>
-                            </div>
-                          )}
-                          {(loot.highWindPowder || 0) > 0 && (
-                            <div className="pixel-slot flex items-center gap-2 px-2.5 py-2">
-                              <PixelShardIcon className="w-5 h-5 shrink-0" />
-                              <div>
-                                <div className="text-[10px] font-bold text-slate-400">ผงลมขั้นสูง</div>
-                                <div className="font-bold text-teal-200">+{loot.highWindPowder}</div>
-                              </div>
-                            </div>
-                          )}
-                          {(loot.swordFragment || 0) > 0 && (
-                            <div className="pixel-slot flex items-center gap-2 px-2.5 py-2">
-                              <PixelSwordIcon className="w-5 h-5 shrink-0" />
-                              <div>
-                                <div className="text-[10px] font-bold text-slate-400">เศษดาบ</div>
-                                <div className="font-bold text-indigo-200">+{loot.swordFragment}</div>
-                              </div>
-                            </div>
-                          )}
-                          {(loot.bossSoulCore || 0) > 0 && (
-                            <div className="pixel-slot flex items-center gap-2 px-2.5 py-2">
-                              <PixelSkullIcon className="w-5 h-5 shrink-0" />
-                              <div>
-                                <div className="text-[10px] font-bold text-slate-400">แกนบอส</div>
-                                <div className="font-bold text-[#FACC15]">+{loot.bossSoulCore}</div>
-                              </div>
-                            </div>
-                          )}
-                          {(loot.kingSoulCore || 0) > 0 && (
-                            <div className="pixel-slot flex items-center gap-2 px-2.5 py-2">
-                              <PixelSkullIcon className="w-5 h-5 shrink-0" />
-                              <div>
-                                <div className="text-[10px] font-bold text-slate-400">แกนราชัน</div>
-                                <div className="font-bold text-fuchsia-300">+{loot.kingSoulCore}</div>
-                              </div>
-                            </div>
-                          )}
-                          {(loot.protectionScroll || 0) > 0 && (
-                            <div className="pixel-slot flex items-center gap-2 px-2.5 py-2">
-                              <PixelScrollIcon className="w-5 h-5 shrink-0" />
-                              <div>
-                                <div className="text-[10px] font-bold text-slate-400">SCROLL</div>
-                                <div className="font-bold text-emerald-200">
-                                  +{loot.protectionScroll}
-                                </div>
-                              </div>
-                            </div>
-                          )}
+                    <div className="flex flex-col sm:flex-row items-stretch gap-2.5">
+                      {/* Featured $SOUL Card */}
+                      <div className="sm:w-36 rounded-xl bg-gradient-to-b from-amber-500/20 to-[#141024] border-2 border-[#FACC15] p-3 flex flex-col items-center justify-center text-center shrink-0">
+                        <PixelCoinIcon className="w-8 h-8 mb-1" />
+                        <div className="text-lg font-black text-[#FACC15] tabular-nums leading-none">
+                          +{(loot.soul || 0).toLocaleString()}
                         </div>
-                      ) : (
-                        <div className="text-xs text-slate-400 py-1">ไม่มีไอเทมดรอปในรอบนี้</div>
-                      )}
+                        <div className="text-[11px] font-black text-amber-200 mt-0.5">$SOUL</div>
+                      </div>
 
-                      {hasEquipmentDrops && (
-                        <div className="space-y-1.5 pt-2 border-t-2 border-[#352a48]">
-                          <div className="text-[11px] font-bold text-purple-300 flex items-center gap-1.5">
-                            <PixelSwordIcon className="w-3.5 h-3.5" />
-                            <span>อุปกรณ์ ({weaponDrops.length + maskDrops.length})</span>
+                      {/* Dropped Items Grid */}
+                      <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {materialLootCards.map((mat) => (
+                          <div
+                            key={mat.key}
+                            className={`rounded-lg bg-[#141024] border ${mat.border} p-2 flex flex-col items-center justify-center text-center gap-1`}
+                          >
+                            {mat.icon === 'ore' && <PixelOreIcon className="w-6 h-6" />}
+                            {mat.icon === 'mask' && <PixelMaskIcon className="w-6 h-6" />}
+                            {mat.icon === 'shard' && <PixelShardIcon className="w-6 h-6" />}
+                            {mat.icon === 'ink' && <PixelFlaskIcon className="w-6 h-6" />}
+                            {mat.icon === 'scroll' && <PixelScrollIcon className="w-6 h-6" />}
+                            {mat.icon === 'sword' && <PixelSwordIcon className="w-6 h-6" />}
+                            {mat.icon === 'ticket' && <PixelTicketIcon className="w-6 h-6" />}
+                            {(mat.icon === 'core' || mat.icon === 'kingCore') && (
+                              <PixelSkullIcon
+                                className={`w-6 h-6 ${
+                                  mat.icon === 'kingCore' ? 'text-[#FACC15]' : 'text-purple-300'
+                                }`}
+                              />
+                            )}
+                            <div className="text-[10px] font-bold text-slate-100 leading-tight line-clamp-1">
+                              {mat.label}
+                            </div>
+                            <div className="text-[11px] font-black text-[#FACC15] tabular-nums">
+                              x{mat.count}
+                            </div>
                           </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-1">
-                            {weaponDrops.map((w) => (
-                              <div
-                                key={w.instanceId}
-                                className="pixel-slot flex items-center gap-2 p-2"
-                              >
-                                <img
-                                  src={w.image}
-                                  alt={w.name}
-                                  className="w-9 h-9 object-contain [image-rendering:pixelated] shrink-0"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="text-[11px] font-black text-white truncate">
-                                    {w.name}
-                                  </div>
-                                  <div className="text-[10px] font-pixel text-amber-300">
-                                    [{w.rarity}] +{w.upgradeLv || 1}
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                            {maskDrops.map((m) => (
-                              <div
-                                key={m.instanceId}
-                                className="pixel-slot flex items-center gap-2 p-2"
-                              >
-                                <img
-                                  src={m.image}
-                                  alt={m.name}
-                                  className="w-9 h-9 object-contain [image-rendering:pixelated] shrink-0"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="text-[11px] font-black text-white truncate">
-                                    {m.name}
-                                  </div>
-                                  <div className="text-[10px] font-pixel text-purple-300">
-                                    MASK [{m.rarity}]
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
+                        ))}
+
+                        {weaponDrops.map((w) => (
+                          <div
+                            key={w.instanceId}
+                            className="rounded-lg bg-[#141024] border border-purple-400/70 p-2 flex flex-col items-center justify-center text-center gap-1"
+                          >
+                            <img
+                              src={w.image}
+                              alt={w.name}
+                              className="w-7 h-7 object-contain [image-rendering:pixelated]"
+                            />
+                            <div className="text-[10px] font-bold text-white leading-tight line-clamp-1">
+                              {w.name} [{w.rarity}]
+                            </div>
+                            <div className="text-[11px] font-black text-[#FACC15]">x1</div>
                           </div>
-                        </div>
-                      )}
-                    </>
+                        ))}
+
+                        {maskDrops.map((m) => (
+                          <div
+                            key={m.instanceId}
+                            className="rounded-lg bg-[#141024] border border-[#FACC15]/80 p-2 flex flex-col items-center justify-center text-center gap-1"
+                          >
+                            <img
+                              src={m.image}
+                              alt={m.name}
+                              className="w-7 h-7 object-contain [image-rendering:pixelated]"
+                            />
+                            <div className="text-[10px] font-bold text-amber-200 leading-tight line-clamp-1">
+                              {m.name} [{m.rarity}]
+                            </div>
+                            <div className="text-[11px] font-black text-[#FACC15]">x1</div>
+                          </div>
+                        ))}
+
+                        {materialLootCards.length === 0 &&
+                          weaponDrops.length === 0 &&
+                          maskDrops.length === 0 && (
+                            <div className="col-span-full rounded-lg bg-[#141024] border border-slate-700 p-3 text-xs text-slate-400 flex items-center justify-center">
+                              ไม่มีไอเทมดรอปเพิ่มเติมในรอบนี้
+                            </div>
+                          )}
+                      </div>
+                    </div>
                   )}
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-2">
-                  {onRestartDemo && (!isVictory || combat.isDemo) && (
-                    <button
-                      type="button"
-                      onClick={handleRestartCombat}
-                      className="pixel-btn-violet flex-1 py-2.5 px-4 font-black text-sm cursor-pointer flex items-center justify-center gap-1.5"
-                    >
-                      <RotateCcw className="w-4 h-4" />
-                      {combat.isDemo ? 'เล่นใหม่' : 'รับของ & สู้ใหม่'}
-                    </button>
-                  )}
+                {/* Energy check warning before Battle Again */}
+                {(battleAgainError || (!hasEnoughForAgain && !combat.isDemo)) && (
+                  <div className="rounded-lg bg-rose-950/80 border border-rose-500/70 px-3 py-2 text-xs text-rose-200 flex items-center justify-between gap-2 text-left">
+                    <div className="flex items-center gap-1.5">
+                      <ShieldAlert className="w-4 h-4 text-rose-300 shrink-0" />
+                      <span>
+                        {battleAgainError ||
+                          `พลังงานไม่เพียงพอสำหรับรอบใหม่ (ต้องการ ${repeatCost} Energy · คงเหลือ ${currentEnergy}/${maxEnergy})`}
+                      </span>
+                    </div>
+                    {onRefillEnergy && !hasEnoughForAgain && (
+                      <button
+                        type="button"
+                        onClick={() => onRefillEnergy()}
+                        className="px-2.5 py-1 rounded bg-[#FACC15] text-[#141024] font-black text-[10px] whitespace-nowrap cursor-pointer"
+                      >
+                        +5 Energy
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Footer Actions */}
+                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleFinishAndClaim}
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-[#231D3B] hover:bg-[#2d254b] border-2 border-[#FACC15]/55 text-sm font-black text-white cursor-pointer transition"
+                  >
+                    กลับหน้าหลัก (Lobby)
+                  </button>
 
                   {canAdvanceZoneManually && (
                     <button
                       type="button"
                       onClick={handleManualAdvanceNextZone}
-                      className="pixel-btn-emerald flex-1 py-2.5 px-4 font-black text-sm cursor-pointer flex items-center justify-center gap-1.5"
+                      className="py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-600 border-2 border-emerald-300 text-sm font-black text-white cursor-pointer flex items-center justify-center gap-1.5 transition"
                     >
                       <span>ไปโซน {(combat.zoneStage || 1) + 1}</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={handleFinishAndClaim}
-                    className="pixel-btn-gold flex-1 py-2.5 px-4 font-black text-sm cursor-pointer"
-                  >
-                    {combat.isDemo ? 'กลับหน้าหลัก' : 'รับของ & กลับฐาน'}
-                  </button>
+                  {onRestartDemo && (
+                    <button
+                      type="button"
+                      disabled={battleAgainLoading || !hasEnoughForAgain}
+                      onClick={handleRestartCombat}
+                      className={`flex-1 py-2.5 px-4 rounded-xl border-2 text-sm font-black flex items-center justify-center gap-1.5 transition ${
+                        battleAgainLoading || !hasEnoughForAgain
+                          ? 'bg-slate-800 border-slate-600 text-slate-400 cursor-not-allowed'
+                          : 'bg-gradient-to-b from-[#FACC15] to-[#ca8a04] border-amber-200 text-[#141024] hover:brightness-110 shadow-[0_0_20px_rgba(250,204,21,0.35)] cursor-pointer'
+                      }`}
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>
+                        {battleAgainLoading
+                          ? 'กำลังเข้าสู่ด่าน...'
+                          : combat.isDemo
+                            ? 'ต่อสู้อีกครั้ง (Battle Again)'
+                            : `ต่อสู้อีกครั้ง (Battle Again · ${repeatCost} Energy)`}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

@@ -27,6 +27,7 @@ import {
 import { MASK_POOL } from '../data/masks';
 import { REAPER_POOL } from '../data/reapers';
 import { ARRANCAR_WEAPON_POOL, resolveWeaponDisplay, WEAPON_POOL } from '../data/weapons';
+import { getZoneSelectionConfig } from '../data/zoneSelectionConfig';
 import { getElementMeta, getUnitMeridianStats } from './gameEconomy';
 
 const ELEMENT_CYCLE = ['fire', 'ice', 'lightning', 'shadow'];
@@ -646,7 +647,8 @@ function buildHollowWave(
   const stageAtk = Math.round(35 * Math.pow(1.24, zoneStage - 1));
   const weakForZone = ELEMENT_CYCLE[(zoneStage - 1) % ELEMENT_CYCLE.length];
   const mIdx = (offset) => String(Math.min(50, Math.max(1, zoneStage * 3 + offset))).padStart(2, '0');
-  const hasZoneBoss = forceZoneBoss || normalizedZone === 10;
+  const hasZoneBoss = forceZoneBoss || Number(subStage) >= 10 || normalizedZone >= 4;
+  const zoneCfg = getZoneSelectionConfig(normalizedZone);
 
   const makeZoneGuard = (idx, name, imgNum, el, weak, hpRatio, spdBonus, atkMult = 0.58) => ({
     uid: `enemy_zone_${zoneStage}_m${idx}`,
@@ -673,7 +675,7 @@ function buildHollowWave(
   if (hasZoneBoss) {
     const boss = {
       uid: `enemy_zone_${zoneStage}_boss`,
-      name: `จอมอสูรฮอลโลว์โซน ${zoneStage} (BOSS)`,
+      name: `${zoneCfg.bossName} (BOSS)`,
       level: zoneStage * 8,
       image: `/monsters/boss_${String(Math.min(10, Math.max(1, normalizedZone))).padStart(2, '0')}.png`,
       isEnemy: true,
@@ -762,11 +764,11 @@ export function mergeCombatLoot(baseLoot = null, addedLoot = null) {
 }
 
 function rollDroppedWeapon(zoneStage = 1, isBossDrop = false) {
-  const allowHighTier = zoneStage >= 4 || isBossDrop;
   const minRarityPool = WEAPON_POOL.filter((w) => {
-    if (zoneStage >= 8 || isBossDrop) return w.rarity === 'Rare' || w.rarity === 'Epic' || w.rarity === 'SSR';
-    if (allowHighTier) return w.rarity !== 'Common' || Math.random() < 0.35;
-    return w.rarity === 'Common' || w.rarity === 'Rare';
+    if (zoneStage >= 10) return w.rarity === 'SSR';
+    if (zoneStage >= 7 || (zoneStage >= 4 && isBossDrop)) return w.rarity === 'Epic' || w.rarity === 'SSR';
+    if (zoneStage >= 4) return w.rarity === 'Epic' || w.rarity === 'Rare';
+    return isBossDrop ? w.rarity === 'Rare' || w.rarity === 'Common' : w.rarity === 'Common';
   });
   const pool = minRarityPool.length > 0 ? minRarityPool : WEAPON_POOL;
   const tpl = pool[Math.floor(Math.random() * pool.length)] || WEAPON_POOL[0];
@@ -815,7 +817,6 @@ function rollDroppedMask(zoneStage = 1, isBossDrop = false) {
 export function rollCombatStageLoot(state, outcomePhase = 'VICTORY') {
   const zone = Math.max(1, state?.zoneStage || 1);
   const sub = Math.max(1, state?.subStage || 1);
-  const isZone1Sub = state?.encounterType === 'zone' && zone >= 1 && zone <= 3 && sub < 10;
   const enemies = state?.enemies || [];
   const killedEnemies = enemies.filter((e) => e.hp <= 0);
   const killedBosses = killedEnemies.filter((e) => e.isBoss);
@@ -823,65 +824,80 @@ export function rollCombatStageLoot(state, outcomePhase = 'VICTORY') {
   const dropMult = state?.synergy?.dropMultiplier || 1;
   const expMult = state?.synergy?.expMultiplier || 1;
 
+  const zoneCfg = getZoneSelectionConfig(zone);
+  const rollInRange = (minVal, maxVal) =>
+    minVal + Math.floor(Math.random() * Math.max(1, maxVal - minVal + 1));
+
   if (outcomePhase === 'VICTORY') {
-    const baseSoul = isZone1Sub
-      ? (zone === 3 ? 115 + sub * 22 : zone === 2 ? 78 + sub * 16 : 42 + sub * 10)
-      : state?.encounterType === 'dungeon'
+    const baseSoul =
+      state?.encounterType === 'dungeon'
         ? 340
         : state?.encounterType === 'raid'
           ? 280
-          : Math.max(55, zone * 68) + (hasKilledBoss ? 120 + zone * 32 : 0);
+          : rollInRange(zoneCfg.soulRewardMin, zoneCfg.soulRewardMax);
 
-    const soul = Math.round(baseSoul * dropMult);
+    const soul = state?.encounterType === 'zone' ? baseSoul : Math.round(baseSoul * dropMult);
     const exp = Math.round((28 + zone * 22 + sub * 8 + killedEnemies.length * 10 + killedBosses.length * 48) * expMult);
-    const soulShard = Math.round((4 + zone * 3 + sub + killedBosses.length * 12) * dropMult);
-    const reishiOre = Math.round((2 + zone * 2 + Math.floor(sub / 2) + killedBosses.length * 8) * dropMult);
-    const hollowCore = hasKilledBoss
-      ? 2 + Math.floor(zone / 3)
-      : !isZone1Sub
-        ? 1 + (zone >= 5 ? 1 : 0)
-        : Math.random() < 0.35
-          ? 1
-          : 0;
+    const soulShard = Math.round((2 + zone * 2 + (hasKilledBoss ? 4 : 0)) * dropMult);
+    const reishiOre = zone <= 6 ? Math.round((1 + Math.ceil(zone / 2) + (hasKilledBoss ? 2 : 0)) * dropMult) : 0;
+    const hollowWhiteShard = zone <= 3
+      ? (hasKilledBoss ? 2 : 1)
+      : state?.isDailyBossBounty && hasKilledBoss
+        ? 2
+        : 0;
+    const hollowCore = zone >= 6 || hasKilledBoss
+      ? 1 + (zone >= 7 && hasKilledBoss ? 1 : 0)
+      : Math.random() < 0.35
+        ? 1
+        : 0;
     const hellTicket =
-      (hasKilledBoss || (!isZone1Sub && zone >= 4)) && Math.random() < (hasKilledBoss ? 0.65 : 0.25) ? 1 : 0;
+      (zone >= 7 || hasKilledBoss) && Math.random() < (hasKilledBoss ? 0.5 : 0.2) ? 1 : 0;
     const protectionScroll =
-      (hasKilledBoss || (!isZone1Sub && zone >= 3)) && Math.random() < (hasKilledBoss ? 0.55 : 0.22) ? 1 : 0;
+      (zone >= 3 || hasKilledBoss) && Math.random() < (hasKilledBoss ? 0.45 : 0.2) ? 1 : 0;
 
     const weapons = [];
     const masks = [];
-    if (hasKilledBoss || !isZone1Sub) {
+    if (zone >= 10 && hasKilledBoss) {
+      weapons.push(rollDroppedWeapon(10, true));
+    } else if (zone >= 4 && zone <= 6 && (hasKilledBoss || Math.random() < 0.55)) {
       weapons.push(rollDroppedWeapon(zone, hasKilledBoss));
-      if (hasKilledBoss && Math.random() < 0.38) {
-        weapons.push(rollDroppedWeapon(zone, true));
-      }
-      if (Math.random() < (hasKilledBoss ? 0.75 : 0.42)) {
-        masks.push(rollDroppedMask(zone, hasKilledBoss));
-      }
-    } else {
-      if (Math.random() < 0.25) weapons.push(rollDroppedWeapon(zone, false));
-      if (Math.random() < 0.14) masks.push(rollDroppedMask(zone, false));
+    } else if (hasKilledBoss) {
+      weapons.push(rollDroppedWeapon(zone, true));
     }
 
-    const windSpiritPowder = Math.round((1 + zone * 0.8 + (killedBosses.length > 0 ? 3 : 0)) * dropMult);
-    const tatteredScripture = zone >= 2 || hasKilledBoss ? (hasKilledBoss ? 2 : 1) : Math.random() < 0.45 ? 1 : 0;
-    const highReishiOre = zone >= 4 ? Math.round((2 + (zone - 3) + killedBosses.length * 3) * dropMult) : hasKilledBoss ? 2 : 0;
-    const highWindPowder = zone >= 4 || hasKilledBoss ? (hasKilledBoss ? 2 : 1) : 0;
-    const swordFragment = zone >= 5 || hasKilledBoss ? (hasKilledBoss ? 2 : 1) : 0;
-    const bossSoulCore = hasKilledBoss ? 1 : 0;
-    const kingSoulCore = hasKilledBoss && zone >= 6 ? 1 : 0;
+    if (state?.isDailyBossBounty && hasKilledBoss) {
+      // ปราบบอสประจำวัน: การันตีกล่องสุ่มหน้ากากฮอลโลว์
+      masks.push(rollDroppedMask(zone, true));
+    } else if (zone >= 9 && (hasKilledBoss || Math.random() < 0.4)) {
+      masks.push(rollDroppedMask(zone, hasKilledBoss));
+    } else if (hasKilledBoss && Math.random() < 0.35) {
+      masks.push(rollDroppedMask(zone, true));
+    }
+
+    const windSpiritPowder = Math.round((1 + zone * 0.5 + (hasKilledBoss ? 1 : 0)) * dropMult);
+    const tatteredScripture = zone >= 4 && zone <= 6 ? (hasKilledBoss ? 2 : 1) : hasKilledBoss ? 1 : 0;
+    const soulInk = zone >= 4 && zone <= 6 ? (hasKilledBoss ? 2 : 1) : 0;
+    const highSoulInk = zone >= 7 ? (hasKilledBoss ? 2 : 1) : 0;
+    const highReishiOre = zone >= 7 ? Math.round((1 + (zone - 6) + (hasKilledBoss ? 2 : 0)) * dropMult) : 0;
+    const highWindPowder = zone >= 7 ? 1 : 0;
+    const swordFragment = zone >= 4 ? (hasKilledBoss ? 2 : 1) : 0;
+    const bossSoulCore = zone >= 7 && zone <= 9 ? (hasKilledBoss ? 2 : 1) : 0;
+    const kingSoulCore = zone >= 10 && hasKilledBoss ? 1 : 0;
 
     return {
       soul,
       exp,
       soulShard,
       windSpiritPowder,
+      hollowWhiteShard,
       tatteredScripture,
       reishiOre,
       highReishiOre,
       highWindPowder,
       hollowCore,
       swordFragment,
+      soulInk,
+      highSoulInk,
       bossSoulCore,
       kingSoulCore,
       hellTicket,
@@ -894,38 +910,29 @@ export function rollCombatStageLoot(state, outcomePhase = 'VICTORY') {
     };
   }
 
-  // DEFEAT (ตายทั้งทีม): คำนวณรางวัลและของดรอปตามจำนวนศัตรูที่กำจัดได้ + ความเสียหายที่ทำได้ในด่านนี้
+  // DEFEAT (ตายทั้งทีม): แพ้ไม่แจกเหรียญ $SOUL และคืนพลังงานเหลือหักสุทธิ 1 Energy
   const killCount = killedEnemies.length;
-  const killRatio = enemies.length > 0 ? killCount / enemies.length : 0;
-  const dmgFactor = Math.min(24, Math.floor((state?.totalDamageDealt || 0) / 180));
-
-  const soul = killCount > 0 ? Math.max(12, Math.round((20 + zone * 18) * killRatio * dropMult)) : 0;
-  const exp = Math.max(8, Math.round((10 + zone * 9 + killCount * 14 + dmgFactor) * expMult));
-  const soulShard = killCount > 0 ? Math.max(2, Math.round((2 + zone * 2) * killRatio * dropMult)) : dmgFactor > 0 ? 1 : 0;
-  const reishiOre = killCount >= 2 ? Math.max(1, Math.round((1 + zone) * killRatio * dropMult)) : 0;
-  const hollowCore = killedBosses.length > 0 || (killCount >= 3 && Math.random() < 0.35) ? 1 : 0;
-
-  const weapons = [];
-  if (killCount >= 2 && Math.random() < 0.25) {
-    weapons.push(rollDroppedWeapon(zone, false));
-  }
+  const exp = Math.max(6, Math.round((8 + zone * 5 + killCount * 6) * expMult));
 
   return {
-    soul,
+    soul: 0,
     exp,
-    soulShard,
-    windSpiritPowder: killCount >= 2 ? 1 : 0,
+    soulShard: killCount > 0 ? 1 : 0,
+    windSpiritPowder: 0,
+    hollowWhiteShard: 0,
     tatteredScripture: 0,
-    reishiOre,
+    reishiOre: 0,
     highReishiOre: 0,
     highWindPowder: 0,
-    hollowCore,
+    hollowCore: 0,
     swordFragment: 0,
+    soulInk: 0,
+    highSoulInk: 0,
     bossSoulCore: 0,
     kingSoulCore: 0,
     hellTicket: 0,
     protectionScroll: 0,
-    weapons,
+    weapons: [],
     masks: [],
     stagesCleared: 0,
     enemiesDefeated: killCount,

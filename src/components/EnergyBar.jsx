@@ -52,6 +52,7 @@ export function EnergyBar({
   error = null,
   loading = false,
   onRefill,
+  variant = 'card',
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [tick, setTick] = useState(() => performance.now());
@@ -96,22 +97,20 @@ export function EnergyBar({
     if (succeeded) setConfirmOpen(false);
   };
 
+  const compactTimerText = nextRegenAt
+    ? formatCountdown(nextRegenAt - serverNow)
+    : `รีเซ็ต 07:00 (${dailyResetLabel})`;
+
   return (
     <>
-      <section className="pointer-events-auto w-full max-w-[360px] rounded-lg border-2 border-amber-400/80 bg-[#160f25]/95 p-2.5 shadow-[0_0_18px_rgba(168,85,247,0.28)]">
-        <div className="flex items-center gap-2">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-amber-400/60 bg-purple-950 text-amber-300">
-            <Zap className="h-5 w-5 fill-amber-300/20" />
+      {variant === 'compact' ? (
+        <div className="pointer-events-auto flex items-center gap-2 rounded-lg border border-[#FACC15]/70 bg-[#231D3B] px-2.5 py-1 shadow-[0_0_14px_rgba(168,85,247,0.28)]">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-cyan-300/60 bg-gradient-to-b from-cyan-900 to-purple-950 text-cyan-300 shadow-[0_0_10px_rgba(34,211,238,0.45)]">
+            <Zap className="h-4 w-4 fill-cyan-300/25" />
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-2 text-[10px] font-black tracking-wider">
-              <span className="text-purple-200">ENERGY · {energyState ? getTierLabel(energyState.tier) : '...'}</span>
-              <span className="text-amber-200 tabular-nums">
-                {energyState ? `${displayedEnergy}/${maxEnergy}` : 'กำลังซิงก์'}
-              </span>
-            </div>
+          <div className="min-w-[116px] sm:min-w-[144px]">
             <div
-              className="mt-1 h-2.5 overflow-hidden rounded-full border border-purple-300/40 bg-slate-950"
+              className="relative h-4 overflow-hidden rounded-full border border-[#FACC15]/80 bg-[#141024]"
               role="progressbar"
               aria-label="พลังงาน"
               aria-valuemin={0}
@@ -119,9 +118,15 @@ export function EnergyBar({
               aria-valuenow={Math.min(displayedEnergy, maxEnergy)}
             >
               <div
-                className="h-full rounded-full bg-gradient-to-r from-violet-700 via-purple-500 to-amber-300 transition-[width] duration-500"
+                className="h-full bg-gradient-to-r from-cyan-400 via-violet-500 to-fuchsia-400 transition-[width] duration-500"
                 style={{ width: `${progress}%` }}
               />
+              <span className="absolute inset-0 flex items-center justify-center text-[10px] font-black text-white drop-shadow-[0_1px_2px_rgba(0,0,0,1)] tabular-nums">
+                {energyState ? `${displayedEnergy}/${maxEnergy}` : '...'}
+              </span>
+            </div>
+            <div className="mt-0.5 text-center text-[9px] font-bold text-slate-300 tabular-nums leading-none">
+              {compactTimerText}
             </div>
           </div>
           <button
@@ -130,28 +135,67 @@ export function EnergyBar({
             onClick={() => setConfirmOpen(true)}
             aria-label="เติมพลังงาน"
             title={nextRefillCost === null ? 'ใช้สิทธิ์เติมครบแล้ว' : `เติม +5 Energy (${nextRefillCost} $SOUL)`}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border-2 border-amber-300 bg-purple-900 text-amber-100 transition hover:bg-amber-400 hover:text-purple-950 disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-gradient-to-b from-[#FACC15] to-[#ca8a04] border border-amber-200 text-slate-950 hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
           >
-            <Plus className="h-5 w-5" strokeWidth={3} />
+            <Plus className="h-4 w-4" strokeWidth={3} />
           </button>
         </div>
+      ) : (
+        <section className="pointer-events-auto w-full max-w-[360px] rounded-lg border-2 border-amber-400/80 bg-[#160f25]/95 p-2.5 shadow-[0_0_18px_rgba(168,85,247,0.28)]">
+          <div className="flex items-center gap-2">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-amber-400/60 bg-purple-950 text-amber-300">
+              <Zap className="h-5 w-5 fill-amber-300/20" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2 text-[10px] font-black tracking-wider">
+                <span className="text-purple-200">ENERGY · {energyState ? getTierLabel(energyState.tier) : '...'}</span>
+                <span className="text-amber-200 tabular-nums">
+                  {energyState ? `${displayedEnergy}/${maxEnergy}` : 'กำลังซิงก์'}
+                </span>
+              </div>
+              <div
+                className="mt-1 h-2.5 overflow-hidden rounded-full border border-purple-300/40 bg-slate-950"
+                role="progressbar"
+                aria-label="พลังงาน"
+                aria-valuemin={0}
+                aria-valuemax={maxEnergy}
+                aria-valuenow={Math.min(displayedEnergy, maxEnergy)}
+              >
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-violet-700 via-purple-500 to-amber-300 transition-[width] duration-500"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={!energyState || nextRefillCost === null}
+              onClick={() => setConfirmOpen(true)}
+              aria-label="เติมพลังงาน"
+              title={nextRefillCost === null ? 'ใช้สิทธิ์เติมครบแล้ว' : `เติม +5 Energy (${nextRefillCost} $SOUL)`}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border-2 border-amber-300 bg-purple-900 text-amber-100 transition hover:bg-amber-400 hover:text-purple-950 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Plus className="h-5 w-5" strokeWidth={3} />
+            </button>
+          </div>
 
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[9px] font-bold">
-          <span className="text-cyan-200 tabular-nums">{regenLabel}</span>
-          <span className="inline-flex items-center gap-1 text-amber-200 tabular-nums">
-            <Clock3 className="h-3 w-3" />
-            รีเซ็ต 07:00 อีก {dailyResetLabel}
-          </span>
-          <span className="text-purple-200">
-            เติม {energyState?.refillsUsed || 0}/2 · บอสรายวัน{' '}
-            {energyState?.dailyBossBountyClaimed
-              ? 'รับแล้ว'
-              : energyState?.dailyBossBountyAvailable ? 'พร้อมล่า' : 'ยังไม่ปลดล็อก'}
-            {maskFragments > 0 ? ` · เศษหน้ากาก ${maskFragments}` : ''}
-          </span>
-        </div>
-        {error && <div className="mt-1 text-[10px] font-bold text-rose-300">{error}</div>}
-      </section>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[9px] font-bold">
+            <span className="text-cyan-200 tabular-nums">{regenLabel}</span>
+            <span className="inline-flex items-center gap-1 text-amber-200 tabular-nums">
+              <Clock3 className="h-3 w-3" />
+              รีเซ็ต 07:00 อีก {dailyResetLabel}
+            </span>
+            <span className="text-purple-200">
+              เติม {energyState?.refillsUsed || 0}/2 · บอสรายวัน{' '}
+              {energyState?.dailyBossBountyClaimed
+                ? 'รับแล้ว'
+                : energyState?.dailyBossBountyAvailable ? 'พร้อมล่า' : 'ยังไม่ปลดล็อก'}
+              {maskFragments > 0 ? ` · เศษหน้ากาก ${maskFragments}` : ''}
+            </span>
+          </div>
+          {error && <div className="mt-1 text-[10px] font-bold text-rose-300">{error}</div>}
+        </section>
+      )}
 
       {confirmOpen && (
         <div

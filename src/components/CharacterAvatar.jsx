@@ -15,7 +15,7 @@ function usePixelMaskUrl(src, maskObj, faceYaw = -0.21) {
 /**
  * แสดงภาพตัวละครพร้อมอาวุธจับตรงตำแหน่งมือพอดี หน้ากากฮอลโลว์ ร่างปลดปล่อยอารันคาร์ และออร่าตามระดับ B–UR (UR สีรุ้ง)
  */
-export function CharacterAvatar({ char, sizeClass = 'w-16 h-16', animated = false }) {
+export function CharacterAvatar({ char, sizeClass = 'w-16 h-16', animated = false, noMargin = false }) {
   const arrancarInfo = char?.faction === 'arrancar' ? resolveArrancarDisplay(char) : null;
   const isSegunda = (arrancarInfo?.releaseStage ?? 1) >= 2;
   const charImgSrc = arrancarInfo?.image || char?.image;
@@ -69,7 +69,7 @@ export function CharacterAvatar({ char, sizeClass = 'w-16 h-16', animated = fals
       : undefined;
 
   return (
-    <div className={`relative select-none shrink-0 mx-3 ${sizeClass}`}>
+    <div className={`relative select-none shrink-0 ${noMargin ? '' : 'mx-3'} ${sizeClass}`}>
       {(rarityVis.hasGlow || isStage2 || isSig || isSegunda) && (
         <div
           style={{

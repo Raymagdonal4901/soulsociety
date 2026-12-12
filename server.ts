@@ -50,7 +50,7 @@ interface MarketListing {
   id: string;
   sellerId: string;
   sellerName: string;
-  itemType: 'unit' | 'weapon' | 'mask' | 'resource';
+  itemType: 'unit' | 'weapon' | 'mask' | 'kidoScroll' | 'resource';
   itemName: string;
   subtitle: string;
   rarity: string;
@@ -608,9 +608,8 @@ async function startServer() {
     }
 
     let bountyRewardFragments = 0;
-    if (outcome === 'victory' && battle.zoneStage >= 4) {
-      player.highestClearedZone = Math.max(player.highestClearedZone, battle.zoneStage);
-    } else if (outcome === 'victory' && battle.subStage >= 10 && bossDefeated) {
+    const resolvedSubStage = Math.max(battle.subStage, Number(body.subStage) || 0);
+    if (outcome === 'victory' && (battle.zoneStage >= 4 || resolvedSubStage >= 10) && bossDefeated) {
       player.highestClearedZone = Math.max(player.highestClearedZone, battle.zoneStage);
     }
 
@@ -680,7 +679,7 @@ async function startServer() {
     const amount = body.amount ? Math.max(1, Math.round(Number(body.amount))) : undefined;
     const payload = body.payload && typeof body.payload === 'object' ? body.payload : {};
 
-    if (!sellerId || !['unit', 'weapon', 'mask', 'resource'].includes(itemType) || !itemName) {
+    if (!sellerId || !['unit', 'weapon', 'mask', 'kidoScroll', 'resource'].includes(itemType) || !itemName) {
       res.status(400).json({ ok: false, error: 'ข้อมูลสินค้าสำหรับลงขายไม่ครบถ้วน' });
       return;
     }

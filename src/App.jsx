@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MainLobbyScreen } from './components/MainLobbyScreen';
 import { CoreLoopHub } from './components/CoreLoopHub';
 import { TacticalCombatArena } from './components/TacticalCombatArena';
@@ -16,16 +16,47 @@ import { INITIAL_RESOURCES } from './data/economySchema';
 import { calculateTeamSynergy, computeEffectiveCombatPower } from './utils/gameEconomy';
 import { initCombatSession } from './utils/turnBasedEngine';
 import { useRealtimeMarket } from './hooks/useRealtimeMarket';
-import { createDefaultKidoScrollInstance } from './utils/kidoScrolls';
+import { createDefaultKidoScrollInstance, getScrollUpgradeCost } from './utils/kidoScrolls';
 import { KidoScrollInventoryModal } from './components/KidoScrollInventoryModal';
+import { InventoryBagModal } from './components/InventoryBagModal';
+import { NftMarketplaceModal } from './components/NftMarketplaceModal';
+import { canUnitEquipMask } from './data/masks';
+import { getOrCreateEnergyPlayerId, getEnergyRarities, postEnergyRequest } from './utils/energy';
+import {
+  ENERGY_CONFIG,
+  calculateDefeatEnergyRefund,
+  getDailyKeyUtcPlus7,
+  getNextDailyResetUtcPlus7,
+  getRefillCostSoul,
+  getStageEnergyCost,
+  resolveNftEnergyTier,
+  syncUserEnergyState,
+} from './gameConfig';
 
 export default function App() {
   const [tokens, setTokens] = useState(1250);
   const [burnedTotalSoul, setBurnedTotalSoul] = useState(0);
   const [resources, setResources] = useState({ ...INITIAL_RESOURCES });
   const [showKidoModal, setShowKidoModal] = useState(false);
+  const [showInventoryModal, setShowInventoryModal] = useState(false);
+  const [showMarketplaceModal, setShowMarketplaceModal] = useState(false);
+  const [walletConnected, setWalletConnected] = useState(true);
+  const [walletAddress] = useState('0x7A4C8E21D9B03F9F2B');
+  const [energyPlayerId] = useState(() => getOrCreateEnergyPlayerId());
+  const [energyError, setEnergyError] = useState(null);
+  const [energyActionLoading, setEnergyActionLoading] = useState(false);
+  const activeEnergyBattleRef = useRef(null);
+  const settledCombatSessionsRef = useRef(new Set());
+  const [zoneStars, setZoneStars] = useState(() => {
+    try {
+      const raw = localStorage.getItem('soul_reaper_zone_stars');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
 
-  const [kidoInventory] = useState(() => [
+  const [kidoInventory, setKidoInventory] = useState(() => [
     createDefaultKidoScrollInstance('hado_31', 1),
     createDefaultKidoScrollInstance('bakudo_01', 1),
     createDefaultKidoScrollInstance('sealing_03', 1),
@@ -55,6 +86,29 @@ export default function App() {
         kidoLevel: 1,
         meridianLevel: 0,
       }));
+  });
+
+  const [energyState, setEnergyState] = useState(() => {
+    const now = Date.now();
+    const tier = resolveNftEnergyTier(allUnits.map((u) => u.rarity || 'C'));
+    const maxEnergy = ENERGY_CONFIG.tiers[tier].maxEnergy;
+    return {
+      energy: maxEnergy,
+      maxEnergy,
+      tier,
+      regenIntervalMs: ENERGY_CONFIG.tiers[tier].regenIntervalMs,
+      lastRegenAt: now,
+      nextRegenAt: null,
+      serverNow: now,
+      receivedAtPerformance: typeof performance !== 'undefined' ? performance.now() : 0,
+      dailyKey: getDailyKeyUtcPlus7(now),
+      refillsUsed: 0,
+      nextRefillCost: 30,
+      dailyResetAt: getNextDailyResetUtcPlus7(now),
+      dailyBossBountyClaimed: false,
+      dailyBossBountyAvailable: false,
+      highestClearedZone: 0,
+    };
   });
 
   const [weapons, setWeapons] = useState([
@@ -222,6 +276,15 @@ export default function App() {
         equippedTo: null,
       };
       setMasks((prev) => [...prev, maskObj]);
+    } else if (listing.itemType === 'kidoScroll') {
+      const tplId = payload.templateId || 'hado_31';
+      const baseScroll = createDefaultKidoScrollInstance(tplId, payload.level || 1);
+      const scrollObj = {
+        ...baseScroll,
+        ...payload,
+        instanceId: `k_mkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      };
+      setKidoInventory((prev) => [...prev, scrollObj]);
     } else if (listing.itemType === 'resource') {
       const key = payload.resourceKey;
       const amt = Math.max(1, Number(listing.amount || payload.amount || 1));
@@ -258,8 +321,26 @@ export default function App() {
             : u
         )
       );
+    } else if (category === 'kidoScroll') {
+      const sId = item.instanceId || item.id || item.templateId;
+      setKidoInventory((prev) =>
+        prev.filter((s) => String(s.instanceId || s.id || s.templateId) !== String(sId))
+      );
     } else if (category === 'resource') {
-      const qty = Math.max(1, Number(amount) || 1);
+      if (category === 'kidoScroll') {
+      return {
+        itemType: 'kidoScroll',
+        itemName: `${item.name} Lv.${item.level || 1}`,
+        subtitle: `สาย ${item.category || 'HADO'} · คัมภีร์วิถีมาร Lv.${item.level || 1}`,
+        rarity: item.rarity || 'B',
+        image: 'kido_scroll',
+        payload: {
+          ...item,
+          templateId: item.templateId || 'hado_31',
+        },
+      };
+    }
+    const qty = Math.max(1, Number(amount) || 1);
       setResources((prev) => ({
         ...prev,
         [item.key]: Math.max(0, (prev[item.key] || 0) - qty),
@@ -313,6 +394,19 @@ export default function App() {
           ...item,
           templateId: item.templateId ?? item.id,
           equippedTo: null,
+        },
+      };
+    }
+    if (category === 'kidoScroll') {
+      return {
+        itemType: 'kidoScroll',
+        itemName: `${item.name} Lv.${item.level || 1}`,
+        subtitle: `สาย ${item.category || 'HADO'} · คัมภีร์วิถีมาร Lv.${item.level || 1}`,
+        rarity: item.rarity || 'B',
+        image: 'kido_scroll',
+        payload: {
+          ...item,
+          templateId: item.templateId || 'hado_31',
         },
       };
     }
@@ -477,6 +571,517 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    let cancelled = false;
+    const rarities = getEnergyRarities(allUnits);
+    postEnergyRequest('/api/energy/state', {
+      playerId: energyPlayerId,
+      unitRarities: rarities,
+    })
+      .then((res) => {
+        if (cancelled || !res?.state) return;
+        setEnergyState({
+          ...res.state,
+          receivedAtPerformance: typeof performance !== 'undefined' ? performance.now() : 0,
+        });
+        setEnergyError(null);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setEnergyState((prev) => {
+          const synced = syncUserEnergyState(
+            {
+              tier: prev.tier,
+              currentEnergy: prev.energy,
+              maxEnergy: prev.maxEnergy,
+              regenIntervalMs: prev.regenIntervalMs,
+              lastRegenAt: prev.lastRegenAt,
+              nextRegenAt: prev.nextRegenAt,
+              dailyKey: prev.dailyKey || getDailyKeyUtcPlus7(Date.now()),
+              refillsUsed: prev.refillsUsed || 0,
+              dailyMaxRefills: 2,
+              nextRefillCostSoul: prev.nextRefillCost ?? 30,
+              dailyResetAt: prev.dailyResetAt || getNextDailyResetUtcPlus7(Date.now()),
+              dailyBossBountyClaimed: Boolean(prev.dailyBossBountyClaimed),
+              highestClearedZone: prev.highestClearedZone || 1,
+            },
+            rarities,
+            Date.now()
+          );
+          return {
+            ...prev,
+            energy: synced.currentEnergy,
+            maxEnergy: synced.maxEnergy,
+            tier: synced.tier,
+            regenIntervalMs: synced.regenIntervalMs,
+            lastRegenAt: synced.lastRegenAt,
+            nextRegenAt: synced.nextRegenAt,
+            serverNow: Date.now(),
+            receivedAtPerformance: typeof performance !== 'undefined' ? performance.now() : 0,
+            refillsUsed: synced.refillsUsed,
+            nextRefillCost: synced.nextRefillCostSoul,
+            dailyResetAt: synced.dailyResetAt,
+          };
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [allUnits, energyPlayerId]);
+
+  const handleRefillEnergy = useCallback(async () => {
+    if (energyActionLoading) return false;
+    const cost = getRefillCostSoul(energyState.refillsUsed || 0);
+    if (cost === null) {
+      setEnergyError('ใช้สิทธิ์เติมพลังงานครบ 2 ครั้ง/วันแล้ว');
+      return false;
+    }
+    if (tokens < cost) {
+      setEnergyError(`ต้องการ ${cost} $SOUL สำหรับเติมพลังงาน`);
+      return false;
+    }
+    setEnergyActionLoading(true);
+    setEnergyError(null);
+    try {
+      const res = await postEnergyRequest('/api/energy/refill', {
+        playerId: energyPlayerId,
+        unitRarities: getEnergyRarities(allUnits),
+        soulBalance: tokens,
+      });
+      setTokens((prev) => Math.max(0, prev - (res.chargedSoul ?? cost)));
+      if (res.state) {
+        setEnergyState({
+          ...res.state,
+          receivedAtPerformance: typeof performance !== 'undefined' ? performance.now() : 0,
+        });
+      }
+      return true;
+    } catch {
+      // Offline/local fallback
+      const now = Date.now();
+      setTokens((prev) => Math.max(0, prev - cost));
+      setEnergyState((prev) => {
+        const nextUsed = (prev.refillsUsed || 0) + 1;
+        const nextEnergy = (prev.energy || 0) + ENERGY_CONFIG.refillEnergyAmount;
+        return {
+          ...prev,
+          energy: nextEnergy,
+          refillsUsed: nextUsed,
+          nextRefillCost: getRefillCostSoul(nextUsed),
+          lastRegenAt: nextEnergy >= prev.maxEnergy ? now : prev.lastRegenAt,
+          nextRegenAt: nextEnergy >= prev.maxEnergy ? null : prev.nextRegenAt,
+          serverNow: now,
+          receivedAtPerformance: typeof performance !== 'undefined' ? performance.now() : 0,
+        };
+      });
+      return true;
+    } finally {
+      setEnergyActionLoading(false);
+    }
+  }, [allUnits, energyActionLoading, energyPlayerId, energyState.refillsUsed, tokens]);
+
+  const handleGrantPotionEnergy = useCallback((amount = 5) => {
+    const now = Date.now();
+    setEnergyState((prev) => {
+      const nextEnergy = (prev.energy || 0) + amount;
+      return {
+        ...prev,
+        energy: nextEnergy,
+        lastRegenAt: nextEnergy >= prev.maxEnergy ? now : prev.lastRegenAt,
+        nextRegenAt: nextEnergy >= prev.maxEnergy ? null : prev.nextRegenAt,
+        serverNow: now,
+        receivedAtPerformance: typeof performance !== 'undefined' ? performance.now() : 0,
+      };
+    });
+  }, []);
+
+  const handleToggleWallet = useCallback(() => {
+    setWalletConnected((prev) => {
+      const next = !prev;
+      setMarketToast(next ? `เชื่อมต่อกระเป๋า ${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)} แล้ว` : 'ตัดการเชื่อมต่อกระเป๋า Wallet แล้ว');
+      return next;
+    });
+  }, [walletAddress]);
+
+  const handleToggleWeaponOnUnit = useCallback((unit, weapon) => {
+    if (!unit) return;
+    const uid = unit.instanceId || unit.id;
+    const wid = weapon ? (weapon.instanceId || weapon.id) : null;
+    const isAlreadyEquipped =
+      wid &&
+      (unit.equippedWeaponId === wid ||
+        unit.equippedWeapon?.instanceId === wid ||
+        unit.equippedWeapon?.id === wid);
+
+    setAllUnits((prev) =>
+      prev.map((u) => {
+        const curId = u.instanceId || u.id;
+        if (curId === uid) {
+          return isAlreadyEquipped || !weapon
+            ? { ...u, equippedWeaponId: null, equippedWeapon: null }
+            : { ...u, equippedWeaponId: wid, equippedWeapon: weapon };
+        }
+        if (
+          wid &&
+          (u.equippedWeaponId === wid ||
+            u.equippedWeapon?.instanceId === wid ||
+            u.equippedWeapon?.id === wid)
+        ) {
+          return { ...u, equippedWeaponId: null, equippedWeapon: null };
+        }
+        return u;
+      })
+    );
+
+    setWeapons((prev) =>
+      prev.map((w) => {
+        const wKey = w.instanceId || w.id;
+        if (wid && wKey === wid) {
+          return { ...w, equippedTo: isAlreadyEquipped ? null : uid };
+        }
+        if (w.equippedTo === uid) {
+          return { ...w, equippedTo: null };
+        }
+        return w;
+      })
+    );
+  }, []);
+
+  const handleToggleMaskOnUnit = useCallback((unit, mask) => {
+    if (!unit) return;
+    if (mask && (!canUnitEquipMask(unit) || !canUnitEquipMask(unit, mask))) return;
+    const uid = unit.instanceId || unit.id;
+    const mid = mask ? (mask.instanceId || mask.id) : null;
+    const isAlreadyEquipped =
+      mid &&
+      (unit.equippedMaskId === mid ||
+        unit.equippedMask?.instanceId === mid ||
+        unit.equippedMask?.id === mid);
+
+    setAllUnits((prev) =>
+      prev.map((u) => {
+        const curId = u.instanceId || u.id;
+        if (curId === uid) {
+          return isAlreadyEquipped || !mask
+            ? { ...u, equippedMaskId: null, equippedMask: null }
+            : { ...u, equippedMaskId: mid, equippedMask: mask };
+        }
+        if (
+          mid &&
+          (u.equippedMaskId === mid ||
+            u.equippedMask?.instanceId === mid ||
+            u.equippedMask?.id === mid)
+        ) {
+          return { ...u, equippedMaskId: null, equippedMask: null };
+        }
+        return u;
+      })
+    );
+
+    setMasks((prev) =>
+      prev.map((m) => {
+        const mKey = m.instanceId || m.id;
+        if (mid && mKey === mid) {
+          return { ...m, equippedTo: isAlreadyEquipped ? null : uid };
+        }
+        if (m.equippedTo === uid) {
+          return { ...m, equippedTo: null };
+        }
+        return m;
+      })
+    );
+  }, []);
+
+  const handleEquipKidoScroll = useCallback((unitIdOrInstanceId, scroll) => {
+    if (!scroll) return;
+    setAllUnits((prev) =>
+      prev.map((u) => {
+        const curId = u.id ?? u.instanceId;
+        if (curId !== unitIdOrInstanceId && u.instanceId !== unitIdOrInstanceId) return u;
+        const current = Array.isArray(u.equippedScrolls) ? u.equippedScrolls : [];
+        if (current.some((s) => s.instanceId === scroll.instanceId || s.name === scroll.name)) {
+          return u;
+        }
+        return { ...u, equippedScrolls: [...current, scroll] };
+      })
+    );
+  }, []);
+
+  const handleUnequipKidoScroll = useCallback((unitIdOrInstanceId, slotIdxOrKey) => {
+    setAllUnits((prev) =>
+      prev.map((u) => {
+        const curId = u.id ?? u.instanceId;
+        if (curId !== unitIdOrInstanceId && u.instanceId !== unitIdOrInstanceId) return u;
+        const current = Array.isArray(u.equippedScrolls) ? u.equippedScrolls : [];
+        const nextScrolls =
+          typeof slotIdxOrKey === 'number'
+            ? current.filter((_, idx) => idx !== slotIdxOrKey)
+            : current.filter((s) => String(s.instanceId || s.templateId) !== String(slotIdxOrKey));
+        return { ...u, equippedScrolls: nextScrolls };
+      })
+    );
+  }, []);
+
+  const handleUpgradeKidoScroll = useCallback(
+    (scrollInstanceId) => {
+      const target = kidoInventory.find((s) => s.instanceId === scrollInstanceId);
+      if (!target || (target.upgradeLv || 1) >= 10) return;
+      const cost = getScrollUpgradeCost(target.upgradeLv || 1);
+      if (tokens < cost.soulCost || (resources.tatteredScripture || 0) < cost.scriptureCost) return;
+
+      const nextLv = Math.min(10, (target.upgradeLv || 1) + 1);
+      setTokens((prev) => Math.max(0, prev - cost.soulCost));
+      setResources((prev) => ({
+        ...prev,
+        tatteredScripture: Math.max(0, (prev.tatteredScripture || 0) - cost.scriptureCost),
+      }));
+      setKidoInventory((prev) =>
+        prev.map((s) => (s.instanceId === scrollInstanceId ? { ...s, upgradeLv: nextLv } : s))
+      );
+      setAllUnits((prev) =>
+        prev.map((u) => {
+          if (!Array.isArray(u.equippedScrolls)) return u;
+          return {
+            ...u,
+            equippedScrolls: u.equippedScrolls.map((s) =>
+              s.instanceId === scrollInstanceId ? { ...s, upgradeLv: nextLv } : s
+            ),
+          };
+        })
+      );
+    },
+    [kidoInventory, resources.tatteredScripture, tokens]
+  );
+
+  const resolveActiveEnergyBattle = useCallback(
+    async (outcome, combatResult = null) => {
+      const activeBattle = activeEnergyBattleRef.current;
+      if (!activeBattle) return;
+      activeEnergyBattleRef.current = null;
+
+      const bossesDefeated = combatResult?.totalLoot?.bossesDefeated || 0;
+      const subStage = combatResult?.subStage || activeBattle.subStage || 1;
+      const clearedZoneBoss =
+        outcome === 'victory' &&
+        (activeBattle.zoneStage >= 4 || subStage >= 10) &&
+        bossesDefeated > 0;
+
+      if (outcome === 'victory') {
+        const allies = combatResult?.allies || [];
+        const deadAllies = allies.filter((a) => (a.hp ?? 0) <= 0).length;
+        const earnedStars = deadAllies === 0 ? 3 : deadAllies === 1 ? 2 : 1;
+        setZoneStars((prev) => {
+          const next = {
+            ...prev,
+            [activeBattle.zoneStage]: Math.max(prev[activeBattle.zoneStage] || 0, earnedStars),
+          };
+          try {
+            localStorage.setItem('soul_reaper_zone_stars', JSON.stringify(next));
+          } catch {
+            // ignore storage errors
+          }
+          return next;
+        });
+      }
+
+      if (!activeBattle.isLocal) {
+        try {
+          const res = await postEnergyRequest('/api/energy/resolve', {
+            playerId: energyPlayerId,
+            battleId: activeBattle.battleId,
+            outcome,
+            bossesDefeated,
+            subStage,
+            unitRarities: getEnergyRarities(allUnits),
+          });
+          if (res?.state) {
+            setEnergyState({
+              ...res.state,
+              receivedAtPerformance: typeof performance !== 'undefined' ? performance.now() : 0,
+            });
+          }
+          if ((res?.bountyRewardFragments || 0) > 0) {
+            setResources((prev) => ({
+              ...prev,
+              hollowWhiteShard: (prev.hollowWhiteShard || 0) + res.bountyRewardFragments,
+            }));
+          }
+        } catch {
+          // fallback below if network drops mid-battle
+          setEnergyState((prev) => {
+            const refund =
+              outcome === 'defeat' ? calculateDefeatEnergyRefund(activeBattle.energyCost) : 0;
+            const nextHighest = clearedZoneBoss
+              ? Math.max(prev.highestClearedZone || 0, activeBattle.zoneStage)
+              : prev.highestClearedZone || 0;
+            const bountyClaimed =
+              Boolean(prev.dailyBossBountyClaimed) ||
+              (outcome === 'victory' && activeBattle.dailyBossBounty && bossesDefeated > 0);
+            return {
+              ...prev,
+              energy: Math.max(0, (prev.energy || 0) + refund),
+              highestClearedZone: nextHighest,
+              dailyBossBountyClaimed: bountyClaimed,
+              dailyBossBountyAvailable: nextHighest > 0 && !bountyClaimed,
+              serverNow: Date.now(),
+              receivedAtPerformance: typeof performance !== 'undefined' ? performance.now() : 0,
+            };
+          });
+        }
+      } else {
+        setEnergyState((prev) => {
+          const refund =
+            outcome === 'defeat' ? calculateDefeatEnergyRefund(activeBattle.energyCost) : 0;
+          const nextHighest = clearedZoneBoss
+            ? Math.max(prev.highestClearedZone || 0, activeBattle.zoneStage)
+            : prev.highestClearedZone || 0;
+          const bountyClaimed =
+            Boolean(prev.dailyBossBountyClaimed) ||
+            (outcome === 'victory' && activeBattle.dailyBossBounty && bossesDefeated > 0);
+          return {
+            ...prev,
+            energy: Math.max(0, (prev.energy || 0) + refund),
+            highestClearedZone: nextHighest,
+            dailyBossBountyClaimed: bountyClaimed,
+            dailyBossBountyAvailable: nextHighest > 0 && !bountyClaimed,
+            serverNow: Date.now(),
+            receivedAtPerformance: typeof performance !== 'undefined' ? performance.now() : 0,
+          };
+        });
+      }
+
+      if (outcome === 'defeat') {
+        const refund = calculateDefeatEnergyRefund(activeBattle.energyCost);
+        setMarketToast(`พ่ายแพ้ในด่าน — คืนพลังงาน +${refund} Energy (หักสุทธิ 1 Energy)`);
+      } else if (clearedZoneBoss && activeBattle.zoneStage < 10) {
+        setMarketToast(
+          `ปราบบอสโซน ${activeBattle.zoneStage} สำเร็จ! ปลดล็อกโซน ${activeBattle.zoneStage + 1} แล้ว`
+        );
+      } else if (outcome === 'victory' && activeBattle.dailyBossBounty && bossesDefeated > 0) {
+        setMarketToast('ปราบบอสประจำวันสำเร็จ! ได้รับกล่องสุ่มหน้ากากฮอลโลว์เข้าคลังแล้ว');
+      }
+    },
+    [allUnits, energyPlayerId]
+  );
+
+  const handleEnterZoneBattle = async ({
+    zoneStage = 1,
+    subStage = 10,
+    dailyBossBounty = false,
+  }) => {
+    const normalizedZone = Math.max(1, Math.min(10, Math.floor(Number(zoneStage) || 1)));
+    const unlockedMax = Math.min(10, (energyState?.highestClearedZone || 0) + 1);
+    if (normalizedZone > unlockedMax) {
+      return { ok: false, error: `ต้องผ่านด่านบอสของโซน ${normalizedZone - 1} ก่อน` };
+    }
+
+    const energyCost = getStageEnergyCost(normalizedZone, dailyBossBounty);
+    const rarities = getEnergyRarities(allUnits);
+    const now = Date.now();
+    const syncedNow = syncUserEnergyState(
+      {
+        tier: energyState.tier || resolveNftEnergyTier(rarities),
+        currentEnergy: energyState.energy ?? 0,
+        maxEnergy: energyState.maxEnergy ?? 20,
+        regenIntervalMs: energyState.regenIntervalMs || ENERGY_CONFIG.tiers.standard.regenIntervalMs,
+        lastRegenAt: energyState.lastRegenAt || now,
+        nextRegenAt: energyState.nextRegenAt || null,
+        dailyKey: energyState.dailyKey || getDailyKeyUtcPlus7(now),
+        refillsUsed: energyState.refillsUsed || 0,
+        dailyMaxRefills: 2,
+        nextRefillCostSoul: energyState.nextRefillCost ?? 30,
+        dailyResetAt: energyState.dailyResetAt || getNextDailyResetUtcPlus7(now),
+        dailyBossBountyClaimed: Boolean(energyState.dailyBossBountyClaimed),
+        highestClearedZone: energyState.highestClearedZone || 0,
+      },
+      rarities,
+      now
+    );
+
+    if (syncedNow.currentEnergy < energyCost) {
+      const msg = `พลังงานไม่พอ ต้องการ ${energyCost} Energy (คงเหลือ ${syncedNow.currentEnergy}/${syncedNow.maxEnergy})`;
+      setEnergyError(msg);
+      return { ok: false, error: msg };
+    }
+
+    try {
+      const res = await postEnergyRequest('/api/energy/enter', {
+        playerId: energyPlayerId,
+        unitRarities: rarities,
+        zoneStage: normalizedZone,
+        subStage,
+        dailyBossBounty,
+      });
+      if (res?.state) {
+        setEnergyState({
+          ...res.state,
+          receivedAtPerformance: typeof performance !== 'undefined' ? performance.now() : 0,
+        });
+      }
+      setEnergyError(null);
+      activeEnergyBattleRef.current = {
+        battleId: res.battleId,
+        zoneStage: normalizedZone,
+        subStage,
+        energyCost: res.energyCost ?? energyCost,
+        dailyBossBounty,
+        isLocal: false,
+      };
+    } catch (err) {
+      if (err?.energyState) {
+        setEnergyState({
+          ...err.energyState,
+          receivedAtPerformance: typeof performance !== 'undefined' ? performance.now() : 0,
+        });
+      }
+      // If server returned explicit rejection (not network offline), stop and report
+      if (err?.energyState || (err?.message && !String(err.message).includes('Failed to fetch'))) {
+        const msg = err.message || 'ไม่สามารถเข้าสู่ด่านได้';
+        setEnergyError(msg);
+        return { ok: false, error: msg };
+      }
+
+      // Offline / serverless fallback deduction
+      setEnergyState((prev) => ({
+        ...prev,
+        energy: Math.max(0, syncedNow.currentEnergy - energyCost),
+        lastRegenAt: syncedNow.currentEnergy >= syncedNow.maxEnergy ? now : syncedNow.lastRegenAt,
+        nextRegenAt:
+          syncedNow.currentEnergy - energyCost < syncedNow.maxEnergy
+            ? (syncedNow.currentEnergy >= syncedNow.maxEnergy ? now : syncedNow.lastRegenAt) +
+              syncedNow.regenIntervalMs
+            : null,
+        serverNow: now,
+        receivedAtPerformance: typeof performance !== 'undefined' ? performance.now() : 0,
+      }));
+      activeEnergyBattleRef.current = {
+        battleId: `local_battle_${now}`,
+        zoneStage: normalizedZone,
+        subStage,
+        energyCost,
+        dailyBossBounty,
+        isLocal: true,
+      };
+    }
+
+    setActiveBuildingId(null);
+    const activeSquadUnits = allUnits.filter((u) => squadIds.includes(u.instanceId) && !u.isStaked);
+    const selectedAllies = activeSquadUnits.length > 0 ? activeSquadUnits : allUnits.slice(0, 5);
+    const combatState = initCombatSession({
+      teamUnits: selectedAllies,
+      encounterType: 'zone',
+      zoneStage: normalizedZone,
+      subStage,
+      isDailyBossBounty: dailyBossBounty,
+      getTotalPower,
+      synergy: calculateTeamSynergy(selectedAllies),
+    });
+
+    setCombatInitialState(combatState);
+    setCurrentView('combat');
+    return { ok: true };
+  };
+
   const handleStartTurnBasedCombat = (zoneOrType = 1, maybeStage = null, subStage = 1) => {
     setActiveBuildingId(null);
     const activeSquadUnits = allUnits.filter(u => squadIds.includes(u.instanceId) && !u.isStaked);
@@ -497,6 +1102,18 @@ export default function App() {
 
     setCombatInitialState(combatState);
     setCurrentView('combat');
+  };
+
+  const handleStartDailyBossBounty = (zoneOverride = null) => {
+    const targetZone = Math.max(
+      1,
+      Math.min(10, Number(zoneOverride) || energyState?.highestClearedZone || 1)
+    );
+    return handleEnterZoneBattle({
+      zoneStage: targetZone,
+      subStage: 10,
+      dailyBossBounty: true,
+    });
   };
 
   const handleSummon = (countOrType, maybeCount) => {
@@ -576,6 +1193,13 @@ export default function App() {
               </button>
               <button
                 type="button"
+                onClick={() => setShowInventoryModal(true)}
+                className="pixel-btn px-3 py-1.5 text-xs font-bold text-[#FACC15] border-[#FACC15]/70 cursor-pointer whitespace-nowrap"
+              >
+                กระเป๋า
+              </button>
+              <button
+                type="button"
                 onClick={() => setCodexInitialTab('all')}
                 className="pixel-btn px-3 py-1.5 text-xs font-bold text-amber-200 cursor-pointer whitespace-nowrap"
               >
@@ -612,7 +1236,22 @@ export default function App() {
             squadSlotIds={squadSlotIds}
             setSquadSlotIds={setSquadSlotIds}
             kidoInventory={kidoInventory}
+            setKidoInventory={setKidoInventory}
+            onEquipKidoScroll={handleEquipKidoScroll}
+            onUnequipKidoScroll={handleUnequipKidoScroll}
             onOpenKidoModal={() => setShowKidoModal(true)}
+            onOpenInventoryModal={() => setShowInventoryModal(true)}
+            onOpenMarketplaceModal={() => setShowMarketplaceModal(true)}
+            energyState={energyState}
+            energyError={energyError}
+            energyActionLoading={energyActionLoading}
+            onRefillEnergy={handleRefillEnergy}
+            onStartDailyBossBounty={handleStartDailyBossBounty}
+            zoneStars={zoneStars}
+            onEnterZoneBattle={handleEnterZoneBattle}
+            walletConnected={walletConnected}
+            walletAddress={walletAddress}
+            onToggleWallet={handleToggleWallet}
             onOpenDivisionModal={(divId) => setActiveBuildingId(divId)}
             onStartTurnBasedCombat={handleStartTurnBasedCombat}
             onOpenCodex={(tab = 'all') => setCodexInitialTab(tab)}
@@ -664,7 +1303,31 @@ export default function App() {
           <TacticalCombatArena
             key={combatInitialState.sessionId || combatInitialState.zoneStage || 1}
             initialState={combatInitialState}
-            onExitWithoutClaim={() => setCurrentView('hub')}
+            energyCost={
+              combatInitialState.isDemo
+                ? 0
+                : getStageEnergyCost(
+                    combatInitialState.zoneStage || 1,
+                    Boolean(combatInitialState.isDailyBossBounty)
+                  )
+            }
+            currentEnergy={energyState?.energy ?? 0}
+            maxEnergy={energyState?.maxEnergy ?? 20}
+            onRefillEnergy={handleRefillEnergy}
+            onSettleBattleRewards={(settledCombat) => {
+              const sid = settledCombat?.sessionId;
+              if (sid && settledCombatSessionsRef.current.has(sid)) return;
+              if (sid) settledCombatSessionsRef.current.add(sid);
+              const outcome = settledCombat?.phase === 'DEFEAT' ? 'defeat' : 'victory';
+              if (!settledCombat?.isDemo && settledCombat?.totalLoot) {
+                applyCombatLootToInventory(settledCombat.totalLoot);
+              }
+              resolveActiveEnergyBattle(outcome, settledCombat);
+            }}
+            onExitWithoutClaim={() => {
+              resolveActiveEnergyBattle('abandon', combatInitialState);
+              setCurrentView('hub');
+            }}
             onAdvanceNextStage={(clearedCombat, options = {}) => {
               const clearedStage = clearedCombat?.zoneStage || 1;
               const clearedSub = clearedCombat?.subStage || 1;
@@ -678,12 +1341,27 @@ export default function App() {
                 !hasBoss &&
                 !options?.claimBeforeAdvance;
 
-              if (options?.claimBeforeAdvance) {
-                applyCombatLootToInventory(clearedCombat?.totalLoot);
+              if (options?.claimBeforeAdvance && !clearedCombat?.alreadySettled) {
+                const sid = clearedCombat?.sessionId;
+                if (!sid || !settledCombatSessionsRef.current.has(sid)) {
+                  if (sid) settledCombatSessionsRef.current.add(sid);
+                  applyCombatLootToInventory(clearedCombat?.totalLoot);
+                }
               }
 
               const nextStage = isSubStageContinuing ? clearedStage : clearedStage + 1;
               const nextSubStage = isSubStageContinuing ? clearedSub + 1 : 1;
+
+              if (!isSubStageContinuing) {
+                resolveActiveEnergyBattle('victory', clearedCombat);
+                handleEnterZoneBattle({
+                  zoneStage: Math.min(10, nextStage),
+                  subStage: nextStage <= 3 ? 10 : 1,
+                  dailyBossBounty: false,
+                });
+                return;
+              }
+
               const usedZone1Ids = isSubStageContinuing ? (clearedCombat?.usedZone1Ids || []) : [];
               const carriedLoot = isSubStageContinuing ? clearedCombat?.totalLoot : null;
 
@@ -703,20 +1381,54 @@ export default function App() {
               setCombatInitialState(nextCombatState);
             }}
             onCompleteCombat={(finalCombat) => {
-              if (!finalCombat?.isDemo && finalCombat?.totalLoot) {
-                applyCombatLootToInventory(finalCombat.totalLoot);
+              const sid = finalCombat?.sessionId;
+              const alreadyDone =
+                Boolean(finalCombat?.alreadySettled) ||
+                Boolean(sid && settledCombatSessionsRef.current.has(sid));
+              if (!alreadyDone) {
+                if (sid) settledCombatSessionsRef.current.add(sid);
+                const outcome = finalCombat?.phase === 'DEFEAT' ? 'defeat' : 'victory';
+                if (!finalCombat?.isDemo && finalCombat?.totalLoot) {
+                  applyCombatLootToInventory(finalCombat.totalLoot);
+                }
+                resolveActiveEnergyBattle(outcome, finalCombat);
               }
               setCurrentView('hub');
             }}
-            onRestartDemo={(endedCombat) => {
-              if (!endedCombat?.isDemo && endedCombat?.totalLoot) {
-                applyCombatLootToInventory(endedCombat.totalLoot);
+            onRestartDemo={async (endedCombat) => {
+              const sid = endedCombat?.sessionId;
+              const alreadyDone =
+                Boolean(endedCombat?.alreadySettled) ||
+                Boolean(sid && settledCombatSessionsRef.current.has(sid));
+              if (!alreadyDone) {
+                if (sid) settledCombatSessionsRef.current.add(sid);
+                const outcome = endedCombat?.phase === 'DEFEAT' ? 'defeat' : 'victory';
+                if (!endedCombat?.isDemo && endedCombat?.totalLoot) {
+                  applyCombatLootToInventory(endedCombat.totalLoot);
+                }
+                await resolveActiveEnergyBattle(outcome, endedCombat);
               }
-              handleStartTurnBasedCombat(
-                combatInitialState.encounterType || 'zone',
-                combatInitialState.zoneStage || 1,
-                combatInitialState.subStage || 1
+
+              if (endedCombat?.isDemo) {
+                handleStartTurnBasedCombat(
+                  combatInitialState.encounterType || 'zone',
+                  combatInitialState.zoneStage || 1,
+                  combatInitialState.subStage || 1
+                );
+                return { ok: true };
+              }
+
+              const targetZone = endedCombat?.zoneStage || combatInitialState.zoneStage || 1;
+              const targetSub =
+                endedCombat?.subStage || combatInitialState.subStage || (targetZone <= 3 ? 10 : 1);
+              const keepBounty = Boolean(
+                endedCombat?.isDailyBossBounty && endedCombat?.phase !== 'VICTORY'
               );
+              return handleEnterZoneBattle({
+                zoneStage: targetZone,
+                subStage: targetSub,
+                dailyBossBounty: keepBounty,
+              });
             }}
           />
         )}
@@ -802,6 +1514,89 @@ export default function App() {
           onUpgradeScroll={handleUpgradeKidoScroll}
         />
       )}
+
+      <NftMarketplaceModal
+        isOpen={showMarketplaceModal}
+        onClose={() => setShowMarketplaceModal(false)}
+        tokens={tokens}
+        walletAddress={walletConnected ? walletAddress : 'ไม่ได้เชื่อมต่อ'}
+        allUnits={allUnits}
+        squadIds={squadIds}
+        weapons={weapons}
+        masks={masks}
+        kidoInventory={kidoInventory}
+        marketListings={market.listings}
+        myPlayerId={market.playerId}
+        onBuyListing={handleMarketBuy}
+        onListItem={handleMarketList}
+        onCancelListing={handleMarketCancel}
+        onBuyOfficialItem={(shopItem) => {
+          if (!shopItem || tokens < shopItem.price) return false;
+          setTokens((prev) => Math.max(0, prev - shopItem.price));
+          if (shopItem.itemType === 'official_energy') {
+            handleGrantPotionEnergy(shopItem.reward?.energy || 5);
+          } else if (shopItem.itemType === 'official_resource' && shopItem.resourceKey) {
+            setResources((prev) => ({
+              ...prev,
+              [shopItem.resourceKey]: (prev[shopItem.resourceKey] || 0) + (shopItem.amount || 1),
+            }));
+          } else if (shopItem.itemType === 'official_scroll' && shopItem.templateId) {
+            setKidoInventory((prev) => [
+              ...prev,
+              createDefaultKidoScrollInstance(shopItem.templateId, 1),
+            ]);
+          }
+          return true;
+        }}
+      />
+
+      <InventoryBagModal
+        isOpen={showInventoryModal}
+        onClose={() => setShowInventoryModal(false)}
+        tokens={tokens}
+        allUnits={allUnits}
+        weapons={weapons}
+        masks={masks}
+        kidoInventory={kidoInventory}
+        resources={resources}
+        onEquipWeapon={handleToggleWeaponOnUnit}
+        onUnequipWeapon={handleToggleWeaponOnUnit}
+        onEquipMask={handleToggleMaskOnUnit}
+        onUnequipMask={handleToggleMaskOnUnit}
+        onEquipKidoScroll={handleEquipKidoScroll}
+        onUnequipKidoScroll={handleUnequipKidoScroll}
+        onDismantleItem={(item, yieldRes) => {
+          if (!item || !yieldRes) return;
+          if (item.itemType === 'weapon') {
+            setWeapons((prev) =>
+              prev.filter((w) => String(w.instanceId || w.id) !== String(item.rawKey))
+            );
+          } else if (item.itemType === 'mask') {
+            setMasks((prev) =>
+              prev.filter((m) => String(m.instanceId || m.id) !== String(item.rawKey))
+            );
+          } else if (item.itemType === 'kidoScroll') {
+            setKidoInventory((prev) =>
+              prev.filter((s) => String(s.instanceId || s.templateId) !== String(item.rawKey))
+            );
+          }
+          setResources((prev) => ({
+            ...prev,
+            reishiOre: (prev.reishiOre || 0) + (yieldRes.reishiOre || 0),
+            soulShard: (prev.soulShard || 0) + (yieldRes.soulShard || 0),
+            windSpiritPowder: (prev.windSpiritPowder || 0) + (yieldRes.windSpiritPowder || 0),
+            soulInk: (prev.soulInk || 0) + (yieldRes.soulInk || 0),
+          }));
+        }}
+        onUpgradeItem={(item) => {
+          setShowInventoryModal(false);
+          if (item?.itemType === 'kidoScroll') {
+            setShowKidoModal(true);
+          } else {
+            setActiveBuildingId(12);
+          }
+        }}
+      />
 
       {codexInitialTab !== null && (
         <CodexModal

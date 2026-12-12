@@ -7,6 +7,10 @@ import {
   Plus,
   RefreshCw,
   X,
+  Wallet,
+  ClipboardList,
+  CheckCircle2,
+  Network,
 } from 'lucide-react';
 import { CharacterAvatar, WeaponIcon, MaskIcon } from './CharacterAvatar';
 import { EnergyBar } from './EnergyBar';
@@ -18,9 +22,10 @@ import { enrichUnitStats, enrichWeaponStats, enrichMaskStats } from '../data/eco
 import { canUnitEquipMask } from '../data/masks';
 import { getMaskEvolutionStats, getUnitDisplayStats } from '../utils/gameEconomy';
 import { MeridianNodesModal } from './MeridianNodesModal';
+import { TeamManageModal } from './TeamManageModal';
+import { ZoneSelectionModal } from './ZoneSelectionModal';
 import { resolveWeaponDisplay } from '../data/weapons';
 import { getRarityVisual } from '../data/rarityEffects';
-import { BATTLE_BACKDROPS, ZONE_TERRAINS } from '../data/combatSchema';
 import seireiteiLobbyBackdrop from '../assets/images/seireitei_lobby_backdrop_1796697510009.jpg';
 import {
   PixelCoinIcon,
@@ -44,6 +49,7 @@ import {
   PixelChatIcon,
   PixelGuildIcon,
   PixelMaskIcon,
+  PixelBagIcon,
 } from './PixelIcons';
 
 const SERVER_NOTICES = [
@@ -51,19 +57,6 @@ const SERVER_NOTICES = [
   'คุณ Senkage ตีบวก [เงาซากุระพันเล่ม] สู่ระดับ +10 สำเร็จ!',
   'คุณ Pantera ชนะต่อเนื่อง 10 นัดในลานประลอง 5v5!',
   'กิลด์ตระกูลเซ็นคาเงะ ปราบ [เมโนส กรันเด้] สำเร็จ!',
-];
-
-const WORLD_MAP_HOTSPOTS = [
-  { zone: 1, x: 12.5, y: 40, w: 15, h: 19 },
-  { zone: 2, x: 11.5, y: 79, w: 15, h: 19 },
-  { zone: 3, x: 31.5, y: 86, w: 16, h: 19 },
-  { zone: 4, x: 33.5, y: 24.5, w: 15, h: 19 },
-  { zone: 5, x: 49, y: 55, w: 16, h: 19 },
-  { zone: 6, x: 65, y: 85, w: 16, h: 19 },
-  { zone: 7, x: 89.5, y: 88.5, w: 15, h: 19 },
-  { zone: 8, x: 89, y: 62.5, w: 15, h: 19 },
-  { zone: 9, x: 56.5, y: 22.5, w: 16, h: 19 },
-  { zone: 10, x: 83, y: 34, w: 17, h: 20 },
 ];
 
 function SoulSealIcon({ className }) {
@@ -110,13 +103,19 @@ export function MainLobbyScreen({
   setSquadIds,
   squadSlotIds = [null, null, null, null, null],
   setSquadSlotIds,
+  onOpenInventoryModal,
+  onOpenMarketplaceModal,
   energyState,
   energyError,
   energyActionLoading = false,
   onRefillEnergy,
   onStartDailyBossBounty,
+  zoneStars = {},
+  onEnterZoneBattle,
+  walletConnected = true,
+  walletAddress = '0x7A4C8E21D9B03F9F2B',
+  onToggleWallet,
   onOpenDivisionModal,
-  onStartTurnBasedCombat,
   onOpenCodex,
 }) {
   const [tickerIndex, setTickerIndex] = useState(0);
@@ -132,12 +131,23 @@ export function MainLobbyScreen({
   const [showMailModal, setShowMailModal] = useState(false);
   const [showChatModal, setShowChatModal] = useState(false);
   const [showLuckyBoxModal, setShowLuckyBoxModal] = useState(false);
+  const [showDailyQuestsModal, setShowDailyQuestsModal] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [meridianModalUnitId, setMeridianModalUnitId] = useState(null);
+  const [claimedDailyQuests, setClaimedDailyQuests] = useState(() => {
+    try {
+      const dayKey = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+      const raw = localStorage.getItem(`bleach_daily_quests_${dayKey}`);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
 
   const [animatedUnitId, setAnimatedUnitId] = useState(null);
   const [selectedZone, setSelectedZone] = useState(1);
-  const [selectedSubStage, setSelectedSubStage] = useState(1);
+  const [selectedSubStage, setSelectedSubStage] = useState(10);
+  const [mapInitialBounty, setMapInitialBounty] = useState(false);
 
   const [luckyPhase, setLuckyPhase] = useState('picking'); // 'picking' | 'opening' | 'revealed'
   const [chosenEnvelopeIdx, setChosenEnvelopeIdx] = useState(null);
@@ -253,13 +263,6 @@ export function MainLobbyScreen({
   const activeSquadUnits = enrichedUnits.filter(
     (unit) => squadIds.includes(unit.instanceId || unit.id) && !unit.isStaked
   );
-  const selectedSlotUnitId = selectedSquadSlotIndex === null
-    ? null
-    : squadSlotIds[selectedSquadSlotIndex] || null;
-  const teamSizeAfterReplacingSlot = Math.max(
-    0,
-    activeSquadUnits.length - (selectedSlotUnitId && squadIds.includes(selectedSlotUnitId) ? 1 : 0)
-  );
   const squadSlotUnits = Array.from({ length: 5 }, (_, index) => {
     const slotId = squadSlotIds[index];
     return slotId == null
@@ -283,44 +286,6 @@ export function MainLobbyScreen({
   const closeTeamModal = () => {
     setShowTeamModal(false);
     setSelectedSquadSlotIndex(null);
-  };
-
-  const handleTeamUnitClick = (unitId) => {
-    if (selectedSquadSlotIndex !== null) {
-      if (!squadIds.includes(unitId) && teamSizeAfterReplacingSlot >= 5) return;
-      setSquadSlotIds((currentSlots) => {
-        const nextSlots = Array.from({ length: 5 }, (_, index) => currentSlots[index] ?? null);
-        const previousIndex = nextSlots.indexOf(unitId);
-        if (previousIndex !== -1) nextSlots[previousIndex] = null;
-        nextSlots[selectedSquadSlotIndex] = unitId;
-        return nextSlots;
-      });
-      setSquadIds((currentIds) => {
-        const availableIds = currentIds.filter((id) =>
-          enrichedUnits.some((unit) => (unit.instanceId || unit.id) === id && !unit.isStaked)
-        );
-        const replacementIds = selectedSlotUnitId && selectedSlotUnitId !== unitId
-          ? availableIds.filter((id) => id !== selectedSlotUnitId)
-          : availableIds;
-        if (replacementIds.includes(unitId)) return replacementIds;
-        if (replacementIds.length >= 5) return replacementIds;
-        return [...replacementIds, unitId];
-      });
-      closeTeamModal();
-      return;
-    }
-
-    setSquadIds((currentIds) => {
-      const availableIds = currentIds.filter((id) =>
-        enrichedUnits.some((unit) => (unit.instanceId || unit.id) === id && !unit.isStaked)
-      );
-      if (availableIds.includes(unitId)) {
-        if (availableIds.length <= 1) return availableIds;
-        return availableIds.filter((id) => id !== unitId);
-      }
-      if (availableIds.length >= 5) return availableIds;
-      return [...availableIds, unitId];
-    });
   };
 
   const handleEquipWeaponToUnit = (unit, weapon) => {
@@ -425,6 +390,67 @@ export function MainLobbyScreen({
     { x: '85%', y: '66%', scale: 1.06, z: 13 },
   ];
 
+  const highestRank = enrichedUnits.reduce((best, unit) => {
+    const order = { UR: 6, SS: 5, S: 4, A: 3, B: 2, C: 1 };
+    const r = String(unit?.rarity || 'C').toUpperCase();
+    return (order[r] || 1) > (order[best] || 1) ? r : best;
+  }, 'C');
+  const shortWalletAddress = walletAddress && walletAddress.length > 10
+    ? `${walletAddress.slice(0, 4)}...${walletAddress.slice(-4).toUpperCase()}`
+    : walletAddress;
+  const leaderUnit = activeSquadUnits[0] || enrichedUnits[0] || null;
+
+  const DAILY_QUESTS = [
+    {
+      id: 'dq_checkin',
+      title: 'รายงานตัวเข้าสู่เซเรเทย์',
+      desc: 'เชื่อมต่อเข้าสู่เซเรเทย์ประจำวัน (รีเซ็ต 07:00 น.)',
+      ready: true,
+      rewardText: '+100 $SOUL',
+      claim: () => {
+        setTokens((t) => t + 100);
+        setToastMsg('รับรางวัลภารกิจ: +100 $SOUL');
+      },
+    },
+    {
+      id: 'dq_squad',
+      title: 'เตรียมพร้อมกองกำลังพิทักษ์',
+      desc: `จัดทีมอย่างน้อย 3 ตัวละคร (${activeSquadUnits.length}/3)`,
+      ready: activeSquadUnits.length >= 3,
+      rewardText: '+80 $SOUL · +8 แร่เรชิ',
+      claim: () => {
+        setTokens((t) => t + 80);
+        setResources((r) => ({ ...r, reishiOre: (r.reishiOre || 0) + 8 }));
+        setToastMsg('รับรางวัลภารกิจ: +80 $SOUL, +8 แร่เรชิ');
+      },
+    },
+    {
+      id: 'dq_power',
+      title: 'สะสมพลังวิญญาณครบชุด',
+      desc: `ครอบครองดาบฟันวิญญาณในคลัง (${enrichedWeapons.length}/1)`,
+      ready: enrichedWeapons.length >= 1,
+      rewardText: '+120 $SOUL · +1 บัตรนรก',
+      claim: () => {
+        setTokens((t) => t + 120);
+        setResources((r) => ({ ...r, hellTicket: (r.hellTicket || 0) + 1 }));
+        setToastMsg('รับรางวัลภารกิจ: +120 $SOUL, +1 บัตรนรก');
+      },
+    },
+  ];
+
+  const handleClaimDailyQuest = (quest) => {
+    if (!quest?.ready || claimedDailyQuests[quest.id]) return;
+    quest.claim();
+    const nextClaimed = { ...claimedDailyQuests, [quest.id]: true };
+    setClaimedDailyQuests(nextClaimed);
+    try {
+      const dayKey = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+      localStorage.setItem(`bleach_daily_quests_${dayKey}`, JSON.stringify(nextClaimed));
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
   return (
     <div className="relative w-full h-screen overflow-hidden bg-[#09070f] select-none flex flex-col justify-between">
       {/* BACKGROUND */}
@@ -448,87 +474,72 @@ export function MainLobbyScreen({
       )}
 
       {/* ============================================================== */}
-      {/* ZONE 1: TOP RESOURCE & SYSTEM BAR (Pixel RPG Bar)              */}
+      {/* ZONE 1: TOP HUD (Profile + Energy + $SOUL + Wallet Status)     */}
       {/* ============================================================== */}
-      <header className="relative z-30 w-full px-3 py-1.5 pixel-frame-dark flex items-center justify-between gap-2 text-xs">
-        {/* Left Resources */}
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          {/* Hell Ticket */}
-          <div className="pixel-slot px-2 py-1 flex items-center gap-1.5 font-pixel tabular-nums">
-            <PixelTicketIcon className="w-4 h-4 shrink-0" />
-            <span className="font-bold text-rose-200">{resources.hellTicket || 0}</span>
-            <button
-              type="button"
-              onClick={() => onOpenDivisionModal(13)}
-              className="w-4 h-4 bg-amber-500 hover:bg-amber-400 text-slate-950 flex items-center justify-center font-black text-[11px] cursor-pointer"
-              title="บัตรผ่านประตูนรก (หน่วย 13)"
-            >
-              +
-            </button>
+      <header className="relative z-30 w-full px-3 sm:px-4 py-2 bg-[#141024]/95 border-b-2 border-[#FACC15]/80 shadow-[0_4px_20px_rgba(0,0,0,0.8)] flex flex-wrap items-center justify-between gap-2 text-xs">
+        {/* Left: Player Profile & Rank */}
+        <button
+          type="button"
+          onClick={() => leaderUnit && handleCharacterClick(leaderUnit)}
+          className="flex items-center gap-2.5 rounded-lg bg-[#231D3B] border border-[#FACC15]/75 hover:border-[#FACC15] px-2.5 py-1 cursor-pointer transition text-left"
+          title="ดูข้อมูลหัวหน้าหน่วย"
+        >
+          <div className="w-10 h-10 rounded-md bg-[#141024] border border-[#FACC15]/80 overflow-hidden flex items-center justify-center shrink-0">
+            {leaderUnit ? (
+              <CharacterAvatar char={leaderUnit} sizeClass="w-10 h-10" noMargin />
+            ) : (
+              <SoulSealIcon className="w-8 h-8" />
+            )}
           </div>
+          <div className="min-w-[92px]">
+            <div className="text-xs sm:text-sm font-black text-white leading-tight">
+              หัวหน้าหน่วย
+            </div>
+            <div className="text-[11px] font-bold text-[#FACC15] leading-tight">
+              ({highestRank}-Rank) · LV.11
+            </div>
+          </div>
+        </button>
 
-          {/* $SOUL Coin */}
-          <div className="pixel-slot px-2 py-1 flex items-center gap-1.5 font-pixel tabular-nums">
+        {/* Center: Energy Bar (20/20 + Countdown Timer + Refill Button) */}
+        <EnergyBar
+          variant="compact"
+          energyState={energyState}
+          tokens={tokens}
+          maskFragments={resources.hollowMaskFragments || 0}
+          error={energyError}
+          loading={energyActionLoading}
+          onRefill={onRefillEnergy}
+        />
+
+        {/* Right: $SOUL Balance + Wallet Status (0x...) + System Shortcuts */}
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
+          <div className="rounded-lg bg-[#231D3B] border border-[#FACC15]/75 px-2.5 py-1.5 flex items-center gap-1.5 font-black text-[#FACC15] tabular-nums">
             <PixelCoinIcon className="w-4 h-4 shrink-0" />
-            <span className="font-bold text-amber-300">{tokens.toLocaleString()}</span>
-            <button
-              type="button"
-              onClick={() => {
-                setTokens((t) => t + 200);
-                setToastMsg('+200 $SOUL');
-              }}
-              className="w-4 h-4 bg-amber-500 hover:bg-amber-400 text-slate-950 flex items-center justify-center font-black text-[11px] cursor-pointer"
-              title="รับ $SOUL เพิ่ม"
-            >
-              +
-            </button>
+            <span>{tokens.toLocaleString()} $SOUL</span>
           </div>
 
-          {/* Soul Shard */}
-          <div className="pixel-slot px-2 py-1 flex items-center gap-1.5 font-pixel tabular-nums">
-            <PixelShardIcon className="w-4 h-4 shrink-0" />
-            <span className="font-bold text-cyan-200">{resources.soulShard || 0}</span>
-            <button
-              type="button"
-              onClick={() => onOpenDivisionModal(5)}
-              className="w-4 h-4 bg-cyan-500 hover:bg-cyan-400 text-slate-950 flex items-center justify-center font-black text-[11px] cursor-pointer"
-              title="วิถีมาร (หน่วย 5)"
-            >
-              +
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => onToggleWallet?.()}
+            className="rounded-lg bg-[#231D3B] border border-[#FACC15]/70 hover:border-[#FACC15] px-2.5 py-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-100 cursor-pointer transition"
+            title={walletConnected ? 'คลิกเพื่อสลับสถานะ Wallet' : 'คลิกเพื่อเชื่อมต่อ Wallet'}
+          >
+            <Wallet className="w-3.5 h-3.5 text-[#FACC15]" />
+            <span className="tabular-nums">{walletConnected ? shortWalletAddress : 'เชื่อมต่อ Wallet'}</span>
+            <span
+              className={`w-2 h-2 rounded-full ${
+                walletConnected
+                  ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]'
+                  : 'bg-slate-500'
+              }`}
+            />
+          </button>
 
-          {/* Stamina */}
-          <div className="pixel-slot px-2 py-1 flex items-center gap-1.5 font-pixel tabular-nums">
-            <PixelBoltIcon className="w-4 h-4 shrink-0" />
-            <span className="font-bold text-emerald-200">81/300</span>
-            <button
-              type="button"
-              onClick={() => onOpenDivisionModal(4)}
-              className="w-4 h-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center font-black text-[11px] cursor-pointer"
-              title="ฟื้นฟูสตามิน่า (หน่วย 4)"
-            >
-              +
-            </button>
-          </div>
-
-          {/* Ore & Hollow Core */}
-          <div className="hidden lg:flex items-center gap-3 pixel-slot px-2.5 py-1 font-pixel text-[11px] text-slate-200 tabular-nums">
-            <span className="flex items-center gap-1">
-              <PixelOreIcon className="w-4 h-4" /> {resources.reishiOre || 0}
-            </span>
-            <span className="flex items-center gap-1">
-              <PixelSkullIcon className="w-4 h-4" /> {resources.hollowCore || 0}
-            </span>
-          </div>
-        </div>
-
-        {/* Right System Action Buttons */}
-        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setShowMailModal(true)}
-            className="relative pixel-btn p-1.5 cursor-pointer"
+            className="relative rounded-md bg-[#231D3B] border border-purple-400/50 hover:border-[#FACC15] p-1.5 cursor-pointer"
             title="กล่องจดหมาย"
           >
             <PixelMailIcon className="w-4 h-4" />
@@ -540,28 +551,26 @@ export function MainLobbyScreen({
           <button
             type="button"
             onClick={() => setShowChatModal(true)}
-            className="pixel-btn p-1.5 cursor-pointer"
+            className="rounded-md bg-[#231D3B] border border-purple-400/50 hover:border-[#FACC15] p-1.5 cursor-pointer"
             title="แชทโลก"
           >
             <PixelChatIcon className="w-4 h-4" />
           </button>
 
-
-
           <button
             type="button"
             onClick={() => onOpenCodex?.('all')}
-            className="pixel-btn px-2.5 py-1.5 text-amber-200 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+            className="rounded-md bg-[#231D3B] border border-purple-400/50 hover:border-[#FACC15] px-2 py-1.5 text-amber-200 flex items-center gap-1 cursor-pointer"
             title="สารานุกรมเซเรเทย์"
           >
             <BookOpen className="w-4 h-4 text-amber-300" />
-            <span className="hidden sm:inline font-bold">สารานุกรม</span>
+            <span className="hidden xl:inline font-bold">สารานุกรม</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowGuideModal(true)}
-            className="pixel-btn p-1.5 text-amber-300 cursor-pointer"
+            className="rounded-md bg-[#231D3B] border border-purple-400/50 hover:border-[#FACC15] p-1.5 text-amber-300 cursor-pointer"
             title="คู่มือระบบ"
           >
             <Menu className="w-4 h-4" />
@@ -570,63 +579,85 @@ export function MainLobbyScreen({
       </header>
 
       {/* ============================================================== */}
-      {/* ZONE 2: TOP-LEFT PROFILE & TOP-RIGHT EVENTS / TICKER           */}
+      {/* ZONE 2: LEFT QUICK MENU & TOP-RIGHT TICKER                     */}
       {/* ============================================================== */}
       <div className="relative z-20 flex items-start justify-between px-3 sm:px-4 pt-3 pointer-events-none">
-        {/* Top-Left: Crisp Pixel Player Card */}
-        <div className="pointer-events-auto pixel-frame p-2 flex items-center gap-2.5">
-          <div className="relative w-12 h-12 pixel-slot overflow-hidden shrink-0 flex items-center justify-center">
-            <SoulSealIcon className="w-10 h-10 drop-shadow-[0_0_8px_rgba(34,211,238,0.8)]" />
-            <div className="absolute bottom-0 inset-x-0 bg-black/90 text-center text-[10px] font-bold text-amber-300 leading-tight">
-              LV.11
+        {/* Left Quick Menu (3 Gold-Bordered RPG Cards) */}
+        <div className="pointer-events-auto flex flex-col gap-2 w-48 sm:w-56">
+          <button
+            type="button"
+            onClick={() => setShowLuckyBoxModal(true)}
+            className="group rounded-lg bg-[#141024]/92 hover:bg-[#231D3B] border-2 border-[#FACC15]/75 hover:border-[#FACC15] px-3 py-2 flex items-center gap-2.5 text-left shadow-[0_4px_16px_rgba(0,0,0,0.75)] cursor-pointer transition"
+          >
+            <div className="w-9 h-9 rounded-md bg-[#231D3B] border border-[#FACC15]/60 flex items-center justify-center shrink-0">
+              <PixelGiftIcon className="w-6 h-6" />
             </div>
-          </div>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-black text-white group-hover:text-[#FACC15] truncate">
+                กล่องสุ่มนำโชค
+              </div>
+              <div className="text-[10px] font-bold text-amber-200/80 truncate">
+                (รีเซ็ต 07:00)
+              </div>
+            </div>
+          </button>
 
-          <div className="flex flex-col min-w-[132px] gap-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-bold text-white tracking-wide">AchowYz</span>
-              <span className="text-[11px] font-bold text-amber-300">CAPTAIN</span>
+          <button
+            type="button"
+            onClick={() => setShowDailyQuestsModal(true)}
+            className="group rounded-lg bg-[#141024]/92 hover:bg-[#231D3B] border-2 border-[#FACC15]/75 hover:border-[#FACC15] px-3 py-2 flex items-center gap-2.5 text-left shadow-[0_4px_16px_rgba(0,0,0,0.75)] cursor-pointer transition"
+          >
+            <div className="w-9 h-9 rounded-md bg-[#231D3B] border border-[#FACC15]/60 flex items-center justify-center shrink-0">
+              <ClipboardList className="w-5 h-5 text-amber-300" />
             </div>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-black text-white group-hover:text-[#FACC15] truncate">
+                ภารกิจรายวัน
+              </div>
+              <div className="text-[10px] font-bold text-emerald-300/90 truncate">
+                {Object.keys(claimedDailyQuests).length}/3 รับรางวัลแล้ว
+              </div>
+            </div>
+          </button>
 
-            <div className="pixel-meter h-2.5">
-              <div className="h-full bg-emerald-400 w-[42%]" />
+          <button
+            type="button"
+            onClick={() => {
+              const clearedMax = energyState?.highestClearedZone || 0;
+              if (clearedMax >= 1) {
+                setSelectedZone(clearedMax);
+                setSelectedSubStage(10);
+                setMapInitialBounty(true);
+                setShowMapModal(true);
+              } else if (onStartDailyBossBounty) {
+                setSelectedZone(1);
+                setSelectedSubStage(10);
+                setMapInitialBounty(false);
+                setShowMapModal(true);
+              } else {
+                onOpenDivisionModal(11);
+              }
+            }}
+            className="group rounded-lg bg-[#141024]/92 hover:bg-[#231D3B] border-2 border-[#FACC15]/75 hover:border-[#FACC15] px-3 py-2 flex items-center gap-2.5 text-left shadow-[0_4px_16px_rgba(0,0,0,0.75)] cursor-pointer transition"
+          >
+            <div className="w-9 h-9 rounded-md bg-[#231D3B] border border-rose-400/60 flex items-center justify-center shrink-0">
+              <PixelSkullIcon className="w-6 h-6" />
             </div>
-
-            <div className="flex items-center gap-1 mt-0.5">
-              <button
-                type="button"
-                onClick={() => onOpenCodex?.('all')}
-                className="pixel-btn px-2 py-0.5 text-[10px] font-bold text-amber-200 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-                title="สารานุกรมตัวละครและอาวุธ"
-              >
-                <BookOpen className="w-3 h-3 text-amber-400" />
-                <span>สารานุกรม</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenDivisionModal(5)}
-                className="pixel-btn px-2 py-0.5 text-[10px] font-bold text-sky-300 flex items-center gap-1 cursor-pointer"
-                title="วิถีมาร (หน่วย 5)"
-              >
-                <PixelScrollIcon className="w-3 h-3" />
-                <span>วิถีมาร</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowGuideModal(true)}
-                className="pixel-btn px-1.5 py-0.5 text-[10px] text-rose-300 cursor-pointer"
-                title="คู่มือ"
-              >
-                <HelpCircle className="w-3 h-3" />
-              </button>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-black text-white group-hover:text-[#FACC15] truncate">
+                ปราบบอสประจำวัน
+              </div>
+              <div className="text-[10px] font-bold text-rose-300 truncate">
+                {energyState?.dailyBossBountyClaimed ? 'ปราบแล้ววันนี้' : '5 Energy · ล่ารางวัลใหญ่'}
+              </div>
             </div>
-          </div>
+          </button>
         </div>
 
-        {/* Top-Right: Ticker & Pixel Event Tiles */}
-        <div className="pointer-events-auto flex flex-col items-end gap-2">
+        {/* Top-Right: Compact Server Notice Ticker */}
+        <div className="pointer-events-auto hidden md:flex flex-col items-end gap-2">
           {tickerVisible && (
-            <div className="pixel-slot px-2.5 py-1 flex items-center gap-2 text-[11px] max-w-xs sm:max-w-md">
+            <div className="rounded-lg bg-[#141024]/90 border border-[#FACC15]/55 px-3 py-1.5 flex items-center gap-2 text-[11px] max-w-sm shadow-lg">
               <PixelScrollIcon className="w-4 h-4 shrink-0" />
               <span className="truncate text-amber-100 font-medium">
                 {SERVER_NOTICES[tickerIndex]}
@@ -640,56 +671,6 @@ export function MainLobbyScreen({
               </button>
             </div>
           )}
-
-          <div className="flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={() => setShowLuckyBoxModal(true)}
-              className="pixel-btn w-12 h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
-              title="กล่องนำโชค"
-            >
-              <PixelGiftIcon className="w-6 h-6" />
-              <span className="text-[10px] font-bold text-rose-200 leading-none">กล่องโชค</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onOpenDivisionModal(2)}
-              className="pixel-btn w-12 h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
-              title="ภารกิจลับ (หน่วย 2)"
-            >
-              <PixelScrollIcon className="w-6 h-6" />
-              <span className="text-[10px] font-bold text-cyan-200 leading-none">ภารกิจ</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onOpenDivisionModal(8)}
-              className="pixel-btn w-12 h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
-              title="ตลาด P2P (หน่วย 8)"
-            >
-              <PixelShopIcon className="w-6 h-6" />
-              <span className="text-[10px] font-bold text-amber-200 leading-none">ตลาด</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onOpenCodex?.('all')}
-              className="pixel-btn w-12 h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
-              title="สารานุกรมทั้งหมด"
-            >
-              <BookOpen className="w-5 h-5 text-amber-300" />
-              <span className="text-[10px] font-bold text-amber-200 leading-none">สารานุกรม</span>
-            </button>
-          </div>
-          <EnergyBar
-            energyState={energyState}
-            tokens={tokens}
-            maskFragments={resources.hollowMaskFragments || 0}
-            error={energyError}
-            loading={energyActionLoading}
-            onRefill={onRefillEnergy}
-          />
         </div>
       </div>
 
@@ -813,6 +794,23 @@ export function MainLobbyScreen({
             </div>
 
             <div className="grid grid-cols-1 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenInventoryModal?.();
+                  setIsDrawerOpen(false);
+                }}
+                className="pixel-slot border-[#FACC15]/70 hover:border-[#FACC15] bg-[#231D3B] p-2 text-left flex items-center gap-2.5 cursor-pointer transition"
+              >
+                <div className="w-8 h-8 rounded bg-[#141024] border border-[#FACC15]/60 flex items-center justify-center shrink-0">
+                  <PixelBagIcon className="w-5 h-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-black text-[#FACC15] truncate">คลังเก็บของ / กระเป๋า</div>
+                  <div className="text-[10px] text-slate-300 truncate">ดาบ • หน้ากาก • คัมภีร์ • วัตถุดิบ</div>
+                </div>
+              </button>
+
               {SEIREITEI_DIVISIONS.map((div) => (
                 <button
                   key={div.id}
@@ -841,108 +839,152 @@ export function MainLobbyScreen({
       </div>
 
       {/* ============================================================== */}
-      {/* ZONE 5: BOTTOM PIXEL ACTION BAR                                */}
+      {/* ZONE 5: BOTTOM NAVIGATION DOCK (Dark Purple #141024 + Gold)    */}
       {/* ============================================================== */}
-      <footer className="relative z-30 w-full px-3 py-2 pixel-frame-dark flex flex-wrap items-center justify-between gap-3">
-        {/* Left: 6 Pixel Icon Buttons */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+      <footer className="relative z-30 w-full px-3 sm:px-5 py-2 bg-[#141024]/95 border-t-2 border-[#FACC15]/85 shadow-[0_-6px_24px_rgba(0,0,0,0.85)] flex flex-wrap items-center justify-between gap-2.5">
+        {/* Left: 4 Primary Dock Items + Secondary Shortcuts */}
+        <div className="flex items-center gap-2 sm:gap-4 overflow-x-auto pb-0.5">
           <button
             type="button"
             onClick={() => {
               setSelectedSquadSlotIndex(null);
               setShowTeamModal(true);
             }}
-            className="pixel-btn w-12 h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
-            title="จัดทีม 5 ตัวละคร"
+            className="group flex flex-col items-center justify-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[#231D3B] border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            title="จัดทีม (สูงสุด 5 ตัว)"
           >
-            <PixelShieldIcon className="w-5 h-5" />
-            <span className="text-[10px] font-bold text-amber-100 leading-none">ทีม</span>
+            <div className="w-10 h-10 rounded-lg bg-[#231D3B] border border-[#FACC15]/55 flex items-center justify-center group-hover:border-[#FACC15]">
+              <PixelShieldIcon className="w-6 h-6" />
+            </div>
+            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none">
+              จัดทีม
+            </span>
           </button>
 
           <button
             type="button"
-            onClick={() => onOpenDivisionModal(12)}
-            className="pixel-btn w-12 h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
-            title="คลังดาบ & หน้ากาก (หน่วย 12)"
+            onClick={() => onOpenInventoryModal?.()}
+            className="group flex flex-col items-center justify-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[#231D3B] border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            title="คลังเก็บของ / กระเป๋าอุปกรณ์"
           >
-            <PixelHammerIcon className="w-5 h-5" />
-            <span className="text-[10px] font-bold text-orange-100 leading-none">อาวุธ</span>
+            <div className="w-10 h-10 rounded-lg bg-[#231D3B] border border-[#FACC15]/55 flex items-center justify-center group-hover:border-[#FACC15]">
+              <PixelBagIcon className="w-6 h-6" />
+            </div>
+            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none">
+              คลังเก็บของ
+            </span>
           </button>
 
           <button
             type="button"
-            onClick={() => onOpenDivisionModal(4)}
-            className="relative pixel-btn w-12 h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
-            title="หน่วยรักษาที่ 4"
-          >
-            <PixelPotionIcon className="w-5 h-5" />
-            <span className="text-[10px] font-bold text-emerald-100 leading-none">รักษา</span>
-            {injuredCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-[3px] bg-rose-600 border border-white text-white font-pixel text-[10px] font-bold flex items-center justify-center leading-none">
-                {injuredCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenDivisionModal(6)}
-            className="pixel-btn w-12 h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
-            title="กิลด์ตระกูลขุนนาง (หน่วย 6)"
-          >
-            <PixelGuildIcon className="w-5 h-5" />
-            <span className="text-[10px] font-bold text-amber-100 leading-none">กิลด์</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenDivisionModal(8)}
-            className="pixel-btn w-12 h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
-            title="ตลาด P2P (หน่วย 8)"
-          >
-            <PixelShopIcon className="w-5 h-5" />
-            <span className="text-[10px] font-bold text-amber-100 leading-none">ตลาด</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenDivisionModal(1)}
-            className="pixel-btn w-12 h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
-            title="ประตูเซ็นไกมง (หน่วย 1)"
-          >
-            <DivisionEmblemIcon divisionId={1} className="w-5 h-5" />
-            <span className="text-[10px] font-bold text-amber-200 leading-none">สุ่ม</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMeridianModalUnitId(activeSquadUnits[0]?.instanceId || activeSquadUnits[0]?.id || '__default__')}
-            className="pixel-btn-violet w-12 h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer border-amber-400/70"
+            onClick={() =>
+              setMeridianModalUnitId(
+                activeSquadUnits[0]?.instanceId || activeSquadUnits[0]?.id || '__default__'
+              )
+            }
+            className="group flex flex-col items-center justify-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[#231D3B] border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
             title="เปิดจุดชีพจรวิญญาณ 7 จุด"
           >
-            <PixelBoltIcon className="w-5 h-5" />
-            <span className="text-[10px] font-bold text-[#FACC15] leading-none">ชีพจร</span>
+            <div className="w-10 h-10 rounded-lg bg-[#231D3B] border border-cyan-400/55 flex items-center justify-center group-hover:border-[#FACC15]">
+              <Network className="w-5 h-5 text-cyan-300" />
+            </div>
+            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none">
+              ชีพจรวิญญาณ
+            </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              onOpenMarketplaceModal ? onOpenMarketplaceModal() : onOpenDivisionModal(8)
+            }
+            className="group flex flex-col items-center justify-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[#231D3B] border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            title="ตลาดซื้อขาย NFT & ร้านค้าวิญญาณ"
+          >
+            <div className="w-10 h-10 rounded-lg bg-[#231D3B] border border-[#FACC15]/55 flex items-center justify-center group-hover:border-[#FACC15]">
+              <PixelShopIcon className="w-6 h-6" />
+            </div>
+            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none">
+              ตลาด NFT
+            </span>
+          </button>
+
+          <div className="hidden md:flex items-center gap-1.5 pl-2 border-l border-purple-500/35">
+            <button
+              type="button"
+              onClick={() => onOpenDivisionModal(12)}
+              className="pixel-btn w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+              title="โรงหลอม & หน้ากาก (หน่วย 12)"
+            >
+              <PixelHammerIcon className="w-4 h-4" />
+              <span className="text-[9px] font-bold text-orange-100 leading-none">อาวุธ</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenDivisionModal(1)}
+              className="pixel-btn w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+              title="ประตูเซ็นไกมง (หน่วย 1)"
+            >
+              <DivisionEmblemIcon divisionId={1} className="w-4 h-4" />
+              <span className="text-[9px] font-bold text-amber-200 leading-none">สุ่ม</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenDivisionModal(4)}
+              className="relative pixel-btn w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+              title="หน่วยรักษาที่ 4"
+            >
+              <PixelPotionIcon className="w-4 h-4" />
+              <span className="text-[9px] font-bold text-emerald-100 leading-none">รักษา</span>
+              {injuredCount > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-[3px] bg-rose-600 border border-white text-white font-pixel text-[9px] font-bold flex items-center justify-center leading-none">
+                  {injuredCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenDivisionModal(6)}
+              className="pixel-btn w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+              title="กิลด์ตระกูลขุนนาง (หน่วย 6)"
+            >
+              <PixelGuildIcon className="w-4 h-4" />
+              <span className="text-[9px] font-bold text-amber-100 leading-none">กิลด์</span>
+            </button>
+          </div>
         </div>
 
-        {/* Right: 2 Crisp Pixel Primary CTAs */}
-        <div className="flex items-center gap-2.5">
+        {/* Right: Large Primary BATTLE CTA */}
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setShowBattleModal(true)}
-            className="pixel-btn-gold px-4 sm:px-5 py-2.5 font-black text-xs sm:text-sm flex items-center gap-2 cursor-pointer"
+            className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#231D3B] border border-[#FACC15]/60 hover:border-[#FACC15] text-xs font-bold text-amber-200 cursor-pointer transition"
           >
-            <PixelSwordIcon className="w-5 h-5" />
-            <span>เข้าต่อสู้</span>
+            <PixelSwordIcon className="w-4 h-4" />
+            <span>โหมดพิเศษ</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setShowMapModal(true)}
-            className="pixel-btn-crimson px-5 sm:px-6 py-2.5 font-black text-xs sm:text-base flex items-center gap-2 cursor-pointer"
+            onClick={() => {
+              const nextUnlocked = Math.min(10, Math.max(1, (energyState?.highestClearedZone || 0) + 1));
+              setSelectedZone(nextUnlocked);
+              setSelectedSubStage(nextUnlocked <= 3 ? 10 : 1);
+              setMapInitialBounty(false);
+              setShowMapModal(true);
+            }}
+            className="px-5 sm:px-7 py-2.5 rounded-xl bg-gradient-to-b from-[#6b21a8] via-[#4c1d95] to-[#2e1065] border-2 border-[#FACC15] shadow-[0_0_24px_rgba(250,204,21,0.5)] hover:brightness-115 flex items-center gap-2.5 cursor-pointer transition"
           >
-            <PixelCompassIcon className="w-5 h-5" />
-            <span>เข้าผจญภัย</span>
+            <PixelSwordIcon className="w-6 h-6 text-[#FACC15]" />
+            <div className="text-left leading-tight">
+              <div className="text-sm sm:text-base font-black text-white drop-shadow-[0_2px_2px_rgba(0,0,0,1)]">
+                ออกรบ / เลือกโซน
+              </div>
+              <div className="text-[10px] font-black tracking-[0.2em] text-[#FACC15] text-center">
+                (BATTLE)
+              </div>
+            </div>
           </button>
         </div>
       </footer>
@@ -1277,79 +1319,22 @@ export function MainLobbyScreen({
       {/* ============================================================== */}
       {/* MODAL 2: Team / Squad Selection                                */}
       {/* ============================================================== */}
-      {showTeamModal && (
-        <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={closeTeamModal}
-        >
-          <div
-            className="pixel-frame max-w-4xl w-full max-h-[85vh] flex flex-col overflow-hidden p-4 space-y-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b-2 border-[#4d3e6d] pb-2">
-              <h3 className="text-sm sm:text-base font-bold text-amber-300 flex items-center gap-2">
-                <PixelShieldIcon className="w-5 h-5" />
-                <span>
-                  {selectedSquadSlotIndex === null
-                    ? `จัดทีม (สูงสุด 5 ตัว • ${activeSquadUnits.length}/5)`
-                    : `${selectedSlotUnitId ? 'เลือกตัวละครแทนในช่องที่' : 'เลือกตัวละครใส่ช่องที่'} ${selectedSquadSlotIndex + 1}`}
-                </span>
-              </h3>
-              <button
-                type="button"
-                onClick={closeTeamModal}
-                className="pixel-btn p-1.5 text-slate-300 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 overflow-y-auto flex-1 pr-1">
-              {enrichedUnits.filter((unit) => !unit.isStaked).map((u, idx) => {
-                const uid = u.instanceId || u.id;
-                const unitKey = u.instanceId || `u_${u.id}_${idx}`;
-                const inSquad = squadIds.includes(uid);
-                return (
-                  <button
-                    key={unitKey}
-                    type="button"
-                    disabled={!inSquad && teamSizeAfterReplacingSlot >= 5}
-                    onClick={() => handleTeamUnitClick(uid)}
-                    className={`p-2.5 text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 transition flex flex-col justify-between ${
-                      inSquad ? 'pixel-slot-active' : 'pixel-slot hover:border-slate-400'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between font-pixel text-[10px]">
-                      <span className="font-bold text-amber-300">ระดับ {u.rarity}</span>
-                      <span className={inSquad ? 'text-emerald-300 font-bold' : 'text-slate-500'}>
-                        {selectedSquadSlotIndex !== null
-                          ? inSquad ? 'เลือกวางในช่องนี้' : 'เลือกตัวละครนี้'
-                          : inSquad ? 'อยู่ในทีม • กดถอด' : 'กดเพื่อใส่ทีม'}
-                      </span>
-                    </div>
-                    <div className="flex justify-center my-1">
-                      <CharacterAvatar char={u} sizeClass="w-12 h-12" />
-                    </div>
-                    <div className="text-xs font-bold text-white truncate text-center">{u.name}</div>
-                    <div className="flex items-center justify-center gap-2 font-pixel text-[10px] text-slate-300 mt-1 tabular-nums">
-                      <span>ATK {u.atk}</span>
-                      <span>SPD {u.speed}</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <button
-              type="button"
-              onClick={closeTeamModal}
-              className="pixel-btn-gold w-full py-2.5 text-xs font-black cursor-pointer"
-            >
-              {selectedSquadSlotIndex === null ? 'บันทึกทีม' : 'ยกเลิก'}
-            </button>
-          </div>
-        </div>
-      )}
+      <TeamManageModal
+        isOpen={showTeamModal}
+        onClose={closeTeamModal}
+        enrichedUnits={enrichedUnits}
+        squadIds={squadIds}
+        setSquadIds={setSquadIds}
+        squadSlotIds={squadSlotIds}
+        setSquadSlotIds={setSquadSlotIds}
+        selectedSquadSlotIndex={selectedSquadSlotIndex}
+        setSelectedSquadSlotIndex={setSelectedSquadSlotIndex}
+        onOpenUpgrade={(uid) => setMeridianModalUnitId(uid)}
+        onOpenGear={() => {
+          closeTeamModal();
+          onOpenDivisionModal(12);
+        }}
+      />
 
       {/* ============================================================== */}
       {/* MODAL 3: Battle Modes                                          */}
@@ -1422,218 +1407,33 @@ export function MainLobbyScreen({
       )}
 
       {/* ============================================================== */}
-      {/* MODAL 4: Adventure World Map (Zone 1-10)                       */}
+      {/* MODAL 4: Zone Selection Map (Zones 1-10 + Daily Boss Bounty)   */}
       {/* ============================================================== */}
-      {showMapModal && (() => {
-        const activeTerrain = ZONE_TERRAINS[selectedZone] || ZONE_TERRAINS[1];
-        const activeBackdrop = BATTLE_BACKDROPS[activeTerrain.bgTheme];
-        return (
-          <div
-            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
-            onClick={() => setShowMapModal(false)}
-          >
-            <div
-              className="pixel-frame max-w-5xl w-full max-h-[95vh] flex flex-col p-3 sm:p-4 gap-3 overflow-hidden"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between border-b-2 border-[#352a48] pb-2 shrink-0">
-                <h3 className="text-sm sm:text-base font-black text-amber-300 flex items-center gap-2">
-                  <PixelCompassIcon className="w-5 h-5" />
-                  <span>แผนที่ผจญภัยเซเรเทย์ (Zone 1-10)</span>
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setShowMapModal(false)}
-                  className="pixel-btn p-1.5 text-slate-300 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="flex-1 min-h-0 flex items-center justify-center">
-                <div
-                  style={{ width: 'min(100%, calc(62vh * 16 / 9))' }}
-                  className="relative aspect-video mx-auto pixel-slot overflow-hidden"
-                >
-                  <img
-                    src="/assets/aistudio/Gemini_Generated_Image_ajy05fajy05fajy0_c2c30a58.jpg"
-                    alt="แผนที่ผจญภัยเซเรเทย์ Zone 1-10"
-                    className="w-full h-full object-cover select-none pointer-events-none"
-                  />
-
-                  {WORLD_MAP_HOTSPOTS.map((spot) => {
-                    const isSelected = selectedZone === spot.zone;
-                    const isBossZone = spot.zone === 10;
-                    return (
-                      <button
-                        key={spot.zone}
-                        type="button"
-                        onClick={() => {
-                          if (selectedZone !== spot.zone) setSelectedSubStage(1);
-                          setSelectedZone(spot.zone);
-                        }}
-                        onDoubleClick={() => {
-                          setShowMapModal(false);
-                          onStartTurnBasedCombat(
-                            spot.zone,
-                            null,
-                            spot.zone >= 1 && spot.zone <= 3 ? selectedSubStage : 1
-                          );
-                        }}
-                        style={{
-                          left: `${spot.x}%`,
-                          top: `${spot.y}%`,
-                          width: `${spot.w}%`,
-                          height: `${spot.h}%`,
-                          transform: 'translate(-50%, -50%)',
-                        }}
-                        title={`โซนที่ ${spot.zone}: ${ZONE_TERRAINS[spot.zone]?.name || ''}`}
-                        className={`group absolute cursor-pointer transition-all duration-150 ${
-                          isSelected
-                            ? 'bg-amber-400/15 z-20 scale-[1.03]'
-                            : 'hover:bg-amber-300/15 z-10'
-                        }`}
-                      >
-                        {isSelected && (
-                          <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-2 py-0.5 pixel-btn-gold font-pixel text-[10px] font-bold whitespace-nowrap">
-                            ZONE {spot.zone}
-                          </span>
-                        )}
-
-                        <span
-                          className={`absolute top-1 right-1 px-1.5 py-0.5 rounded-[3px] font-pixel text-[10px] font-bold leading-none ${
-                            isBossZone
-                              ? 'bg-rose-600 text-white border border-amber-300'
-                              : isSelected
-                                ? 'bg-[#09070f]/95 text-amber-300 border border-amber-400'
-                                : 'bg-[#09070f]/85 text-slate-200 border border-slate-500'
-                          }`}
-                        >
-                          {isBossZone ? `BOSS ${spot.zone * 3}` : `Lv.${spot.zone * 3}`}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="shrink-0 pixel-slot p-2.5 sm:p-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  {activeBackdrop?.image && (
-                    <img
-                      src={activeBackdrop.image}
-                      alt={activeTerrain.name}
-                      className="w-20 h-12 object-cover border-2 border-amber-500/70 shrink-0"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs sm:text-sm font-black text-amber-300">
-                        {selectedZone >= 1 && selectedZone <= 3
-                          ? `โซนที่ ${selectedZone}-${selectedSubStage}: ${activeTerrain.name}`
-                          : `โซนที่ ${selectedZone}: ${activeTerrain.name}`}
-                      </span>
-                      <span className="font-pixel text-[10px] text-rose-300">
-                        {selectedZone === 10
-                          ? `BOSS Lv.${selectedZone * 3}`
-                          : selectedZone >= 1 && selectedZone <= 3 && selectedSubStage === 10
-                            ? 'BOSS x5'
-                            : selectedZone >= 1 && selectedZone <= 3
-                              ? `x${selectedSubStage <= 3 ? 2 : selectedSubStage <= 6 ? 3 : 4}`
-                              : `Lv.${selectedZone * 3}`}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-emerald-300 truncate">
-                      {activeTerrain.buffSummary}
-                    </div>
-                    {selectedZone >= 1 && selectedZone <= 3 && (
-                      <div className="flex items-center gap-1 flex-wrap mt-1.5">
-                        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((sub) => (
-                          <button
-                            key={sub}
-                            type="button"
-                            onClick={() => setSelectedSubStage(sub)}
-                            className={`px-1.5 py-0.5 font-pixel text-[10px] font-bold cursor-pointer ${
-                              selectedSubStage === sub
-                                ? 'pixel-btn-gold'
-                                : sub === 10
-                                  ? 'pixel-btn-crimson'
-                                  : 'pixel-btn text-slate-300'
-                            }`}
-                          >
-                            {selectedZone}-{sub}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 flex-wrap justify-end shrink-0">
-                  {energyState?.dailyBossBountyAvailable &&
-                    selectedZone <= energyState.highestClearedZone &&
-                    onStartDailyBossBounty && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowMapModal(false);
-                          onStartDailyBossBounty(selectedZone);
-                        }}
-                        className="pixel-btn-violet px-3 py-2.5 font-black text-xs flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                      >
-                        <PixelSkullIcon className="w-4 h-4 text-amber-200" />
-                        <span>บอสรายวัน · 5 Energy</span>
-                      </button>
-                    )}
-                  <div className="flex items-center gap-1">
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((z) => (
-                      <button
-                        key={z}
-                        type="button"
-                        onClick={() => {
-                          if (selectedZone !== z) setSelectedSubStage(1);
-                          setSelectedZone(z);
-                        }}
-                        className={`w-6 h-6 font-pixel text-[10px] font-bold cursor-pointer ${
-                          selectedZone === z
-                            ? 'pixel-btn-gold'
-                            : z === 10
-                              ? 'pixel-btn-crimson'
-                              : 'pixel-btn text-slate-300'
-                        }`}
-                      >
-                        {z}
-                      </button>
-                    ))}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMapModal(false);
-                      onStartTurnBasedCombat(
-                        selectedZone,
-                        null,
-                        selectedZone >= 1 && selectedZone <= 3 ? selectedSubStage : 1
-                      );
-                    }}
-                    className="pixel-btn-crimson px-4 py-2.5 font-black text-xs sm:text-sm flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                  >
-                    <PixelSwordIcon className="w-4 h-4" />
-                    <span>
-                      ลุยเลย (
-                      {selectedZone >= 1 && selectedZone <= 3
-                        ? `${selectedZone}-${selectedSubStage}`
-                        : `โซน ${selectedZone}`}
-                      )
-                    </span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {showMapModal && (
+        <ZoneSelectionModal
+          isOpen={showMapModal}
+          onClose={() => {
+            setShowMapModal(false);
+            setMapInitialBounty(false);
+          }}
+          selectedZone={selectedZone}
+          onSelectZone={setSelectedZone}
+          selectedSubStage={selectedSubStage}
+          onSelectSubStage={setSelectedSubStage}
+          highestClearedZone={energyState?.highestClearedZone || 0}
+          zoneStars={zoneStars}
+          energyState={energyState}
+          energyError={energyError}
+          energyActionLoading={energyActionLoading}
+          onRefillEnergy={onRefillEnergy}
+          tokens={tokens}
+          walletConnected={walletConnected}
+          walletAddress={walletAddress}
+          leadUnit={leaderUnit}
+          initialDailyBossBounty={mapInitialBounty}
+          onEnterBattle={onEnterZoneBattle}
+        />
+      )}
 
       {/* ============================================================== */}
       {/* MODAL 5: Lucky Box (5 Envelopes / Cards + 2 Rewards + 07:00 Reset) */}
@@ -1908,6 +1708,66 @@ export function MainLobbyScreen({
                 <PixelCompassIcon className="w-4 h-4 shrink-0" />
                 <span>กด &quot;เข้าผจญภัย&quot; เพื่อเลือกโซน 1-10</span>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDailyQuestsModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowDailyQuestsModal(false)}
+        >
+          <div
+            className="max-w-lg w-full rounded-lg bg-[#141024] border-2 border-[#FACC15] p-4 space-y-3 shadow-2xl text-slate-100"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#FACC15]/40 pb-2">
+              <h3 className="text-sm font-black text-[#FACC15] flex items-center gap-2">
+                <ClipboardList className="w-4 h-4" />
+                <span>ภารกิจรายวัน (รีเซ็ต 07:00 น.)</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowDailyQuestsModal(false)}
+                className="p-1 rounded bg-[#231D3B] text-slate-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {DAILY_QUESTS.map((q) => {
+                const claimed = Boolean(claimedDailyQuests[q.id]);
+                return (
+                  <div
+                    key={q.id}
+                    className="rounded-md bg-[#231D3B] border border-purple-400/40 p-3 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-white">{q.title}</div>
+                      <div className="text-[11px] text-slate-300">{q.desc}</div>
+                      <div className="text-[10px] font-bold text-[#FACC15] mt-0.5">
+                        รางวัล: {q.rewardText}
+                      </div>
+                    </div>
+                    {claimed ? (
+                      <span className="px-2.5 py-1 rounded bg-emerald-950 border border-emerald-400/60 text-emerald-300 text-[11px] font-bold flex items-center gap-1 shrink-0">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> รับแล้ว
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!q.ready}
+                        onClick={() => handleClaimDailyQuest(q)}
+                        className="px-3 py-1.5 rounded bg-gradient-to-b from-[#FACC15] to-[#ca8a04] text-slate-950 text-xs font-black cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                      >
+                        รับรางวัล
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
