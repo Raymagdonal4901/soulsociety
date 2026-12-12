@@ -7,22 +7,23 @@ const BASE_PROPS = {
   xmlns: 'http://www.w3.org/2000/svg',
 };
 
-export function PixelCoinIcon({ className = 'w-5 h-5' }) {
+function JrpgItemSprite({ posX, posY, label, className = 'w-6 h-6' }) {
   return (
-    <svg {...BASE_PROPS} className={className}>
-      <rect x="5" y="1" width="6" height="1" fill="#fde68a" />
-      <rect x="3" y="2" width="10" height="1" fill="#f59e0b" />
-      <rect x="2" y="3" width="12" height="10" fill="#d97706" />
-      <rect x="3" y="3" width="10" height="10" fill="#fbbf24" />
-      <rect x="1" y="5" width="1" height="6" fill="#b45309" />
-      <rect x="14" y="5" width="1" height="6" fill="#92400e" />
-      <rect x="5" y="14" width="6" height="1" fill="#78350f" />
-      <rect x="3" y="13" width="10" height="1" fill="#92400e" />
-      <rect x="7" y="4" width="2" height="8" fill="#fef3c7" />
-      <rect x="6" y="5" width="1" height="2" fill="#f59e0b" />
-      <rect x="9" y="9" width="1" height="2" fill="#d97706" />
-    </svg>
+    <span
+      role="img"
+      aria-label={label}
+      className={`inline-block shrink-0 rounded-md overflow-hidden bg-[#231D3B] bg-no-repeat ${className}`}
+      style={{
+        backgroundImage: "url('/icons/jrpg_items_sheet.jpg')",
+        backgroundSize: '820% 820%',
+        backgroundPosition: `${posX}% ${posY}%`,
+      }}
+    />
   );
+}
+
+export function PixelCoinIcon({ className = 'w-5 h-5' }) {
+  return <JrpgItemSprite posX={26.5} posY={50.5} label="$SOUL" className={className} />;
 }
 
 export function PixelTicketIcon({ className = 'w-5 h-5' }) {
@@ -42,45 +43,15 @@ export function PixelTicketIcon({ className = 'w-5 h-5' }) {
 }
 
 export function PixelShardIcon({ className = 'w-5 h-5' }) {
-  return (
-    <svg {...BASE_PROPS} className={className}>
-      <rect x="7" y="1" width="2" height="2" fill="#cffafe" />
-      <rect x="5" y="3" width="6" height="3" fill="#22d3ee" />
-      <rect x="3" y="6" width="10" height="4" fill="#06b6d4" />
-      <rect x="6" y="4" width="2" height="5" fill="#a5f3fc" />
-      <rect x="5" y="10" width="6" height="3" fill="#0e7490" />
-      <rect x="7" y="13" width="2" height="2" fill="#155e75" />
-    </svg>
-  );
+  return <JrpgItemSprite posX={50} posY={25.5} label="เศษหน้ากาก" className={className} />;
 }
 
 export function PixelOreIcon({ className = 'w-5 h-5' }) {
-  return (
-    <svg {...BASE_PROPS} className={className}>
-      <rect x="4" y="3" width="8" height="2" fill="#78716c" />
-      <rect x="2" y="5" width="12" height="6" fill="#57534e" />
-      <rect x="3" y="11" width="10" height="3" fill="#44403c" />
-      <rect x="4" y="5" width="3" height="2" fill="#fb923c" />
-      <rect x="9" y="7" width="3" height="3" fill="#f97316" />
-      <rect x="5" y="9" width="2" height="2" fill="#fdba74" />
-    </svg>
-  );
+  return <JrpgItemSprite posX={26.5} posY={25.5} label="หินวิญญาณพื้นฐาน" className={className} />;
 }
 
 export function PixelSkullIcon({ className = 'w-5 h-5' }) {
-  return (
-    <svg {...BASE_PROPS} className={className}>
-      <rect x="4" y="2" width="8" height="2" fill="#e2e8f0" />
-      <rect x="3" y="4" width="10" height="6" fill="#f8fafc" />
-      <rect x="4" y="6" width="3" height="3" fill="#be123c" />
-      <rect x="9" y="6" width="3" height="3" fill="#be123c" />
-      <rect x="7" y="9" width="2" height="1" fill="#475569" />
-      <rect x="4" y="10" width="8" height="3" fill="#cbd5e1" />
-      <rect x="5" y="11" width="1" height="2" fill="#1e293b" />
-      <rect x="8" y="11" width="1" height="2" fill="#1e293b" />
-      <rect x="10" y="11" width="1" height="2" fill="#1e293b" />
-    </svg>
-  );
+  return <JrpgItemSprite posX={26.5} posY={75.5} label="แกนวิญญาณฮอลโลว์" className={className} />;
 }
 
 export function PixelBoltIcon({ className = 'w-5 h-5' }) {
@@ -115,19 +86,7 @@ export function PixelToriiIcon({ className = 'w-6 h-6' }) {
 }
 
 export function PixelFlaskIcon({ className = 'w-6 h-6' }) {
-  return (
-    <svg {...BASE_PROPS} className={className}>
-      <rect x="6" y="1" width="4" height="1" fill="#e9d5ff" />
-      <rect x="7" y="2" width="2" height="3" fill="#c084fc" />
-      <rect x="6" y="5" width="4" height="2" fill="#a855f7" />
-      <rect x="4" y="7" width="8" height="2" fill="#9333ea" />
-      <rect x="3" y="9" width="10" height="5" fill="#7e22ce" />
-      <rect x="4" y="10" width="8" height="3" fill="#38bdf8" />
-      <rect x="5" y="10" width="2" height="1" fill="#bae6fd" />
-      <rect x="9" y="11" width="2" height="1" fill="#f0abfc" />
-      <rect x="4" y="14" width="8" height="1" fill="#581c87" />
-    </svg>
-  );
+  return <JrpgItemSprite posX={73.5} posY={25.5} label="พลังงาน (Energy)" className={className} />;
 }
 
 export function PixelButterflyIcon({ className = 'w-6 h-6' }) {
@@ -149,18 +108,7 @@ export function PixelButterflyIcon({ className = 'w-6 h-6' }) {
 }
 
 export function PixelSwordIcon({ className = 'w-5 h-5' }) {
-  return (
-    <svg {...BASE_PROPS} className={className}>
-      <rect x="12" y="1" width="3" height="3" fill="#e2e8f0" />
-      <rect x="10" y="3" width="3" height="3" fill="#cbd5e1" />
-      <rect x="8" y="5" width="3" height="3" fill="#94a3b8" />
-      <rect x="6" y="7" width="3" height="3" fill="#cbd5e1" />
-      <rect x="4" y="8" width="2" height="2" fill="#fbbf24" />
-      <rect x="6" y="10" width="2" height="2" fill="#fbbf24" />
-      <rect x="3" y="10" width="3" height="3" fill="#78350f" />
-      <rect x="1" y="13" width="3" height="2" fill="#fbbf24" />
-    </svg>
-  );
+  return <JrpgItemSprite posX={50} posY={50.5} label="ดาบฟันวิญญาณ" className={className} />;
 }
 
 export function PixelShieldIcon({ className = 'w-5 h-5' }) {
@@ -230,16 +178,11 @@ export function PixelPotionIcon({ className = 'w-5 h-5' }) {
 }
 
 export function PixelScrollIcon({ className = 'w-5 h-5' }) {
-  return (
-    <svg {...BASE_PROPS} className={className}>
-      <rect x="3" y="2" width="10" height="2" fill="#d97706" />
-      <rect x="4" y="4" width="8" height="8" fill="#fef3c7" />
-      <rect x="5" y="5" width="6" height="1" fill="#0284c7" />
-      <rect x="5" y="7" width="6" height="1" fill="#0284c7" />
-      <rect x="5" y="9" width="4" height="1" fill="#0284c7" />
-      <rect x="3" y="12" width="10" height="2" fill="#b45309" />
-    </svg>
-  );
+  return <JrpgItemSprite posX={73.5} posY={50.5} label="ยันต์คุ้มครอง" className={className} />;
+}
+
+export function PixelJewelIcon({ className = 'w-5 h-5' }) {
+  return <JrpgItemSprite posX={50} posY={75.5} label="อัญมณีวิถีมาร" className={className} />;
 }
 
 export function PixelCrownIcon({ className = 'w-5 h-5' }) {
@@ -337,17 +280,7 @@ export function PixelGuildIcon({ className = 'w-5 h-5' }) {
 }
 
 export function PixelMaskIcon({ className = 'w-5 h-5' }) {
-  return (
-    <svg {...BASE_PROPS} className={className}>
-      <rect x="4" y="2" width="8" height="2" fill="#f8fafc" />
-      <rect x="3" y="4" width="10" height="7" fill="#f1f5f9" />
-      <rect x="4" y="6" width="3" height="2" fill="#09070f" />
-      <rect x="9" y="6" width="3" height="2" fill="#09070f" />
-      <rect x="10" y="3" width="2" height="3" fill="#dc2626" />
-      <rect x="11" y="8" width="2" height="3" fill="#dc2626" />
-      <rect x="5" y="11" width="6" height="3" fill="#cbd5e1" />
-    </svg>
-  );
+  return <JrpgItemSprite posX={73.5} posY={75.5} label="หน้ากากฮอลโลว์" className={className} />;
 }
 
 export function PixelBagIcon({ className = 'w-5 h-5' }) {

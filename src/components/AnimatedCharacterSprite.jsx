@@ -336,7 +336,7 @@ export function AnimatedCharacterSprite({
         src={src}
         alt={alt}
         style={style}
-        className={`relative w-full h-full object-contain [image-rendering:pixelated] ${className}`}
+        className={`relative w-full h-full object-contain ${className}`}
       />
     );
   }

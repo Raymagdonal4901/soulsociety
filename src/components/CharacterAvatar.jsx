@@ -135,7 +135,7 @@ export function CharacterAvatar({ char, sizeClass = 'w-16 h-16', animated = fals
           src={charImgSrc}
           alt={char.name}
           style={charFilter ? { filter: charFilter } : undefined}
-          className="relative w-full h-full object-contain [image-rendering:pixelated]"
+          className="relative w-full h-full object-contain"
         />
       )}
 
@@ -318,7 +318,7 @@ export function MaskIcon({ mask, sizeClass = 'w-12 h-12', showOwner = false }) {
         <img
           src={pixelSrc || mask.image}
           alt={mask.name}
-          style={{ transform: 'scaleX(-1)' }}
+          style={{ transform: 'perspective(220px) rotateY(-28deg) scaleX(-1)' }}
           className="w-full h-full object-contain"
         />
       </div>

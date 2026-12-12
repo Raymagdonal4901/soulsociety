@@ -206,23 +206,22 @@ export function MainLobbyScreen({
     setLuckyPhase('opening');
 
     setTimeout(() => {
-      const soulAmt = Math.floor(Math.random() * 150) + 100;
+      const soulAmt = Math.floor(Math.random() * 16) + 15; // 15-30 $SOUL/วัน เพื่อสมดุลเศรษฐกิจ
       setTokens((t) => t + soulAmt);
 
       const roll = Math.random();
       let secReward;
-      if (roll < 0.35) {
-        const ore = Math.floor(Math.random() * 12) + 8;
+      if (roll < 0.4) {
+        const ore = Math.floor(Math.random() * 4) + 3;
         setResources((r) => ({ ...r, reishiOre: (r.reishiOre || 0) + ore }));
         secReward = { name: `แร่เรชิ +${ore}`, icon: 'ore' };
-      } else if (roll < 0.7) {
-        const shard = Math.floor(Math.random() * 8) + 5;
+      } else if (roll < 0.8) {
+        const shard = Math.floor(Math.random() * 4) + 3;
         setResources((r) => ({ ...r, soulShard: (r.soulShard || 0) + shard }));
         secReward = { name: `เศษวิญญาณ +${shard}`, icon: 'shard' };
-      } else if (roll < 0.9) {
-        const ticket = Math.random() < 0.25 ? 2 : 1;
-        setResources((r) => ({ ...r, hellTicket: (r.hellTicket || 0) + ticket }));
-        secReward = { name: `บัตรนรก +${ticket}`, icon: 'ticket' };
+      } else if (roll < 0.93) {
+        setResources((r) => ({ ...r, hellTicket: (r.hellTicket || 0) + 1 }));
+        secReward = { name: `บัตรนรก +1`, icon: 'ticket' };
       } else {
         setResources((r) => ({ ...r, protectionScroll: (r.protectionScroll || 0) + 1 }));
         secReward = { name: `ยันต์กันแตก +1`, icon: 'scroll' };
@@ -765,7 +764,7 @@ export function MainLobbyScreen({
         <button
           type="button"
           onClick={() => setIsDrawerOpen(!isDrawerOpen)}
-          className="pixel-btn-gold py-2.5 px-1.5 flex flex-col items-center gap-1.5 cursor-pointer"
+          className="rounded-r-xl bg-[#1B1531]/95 hover:bg-[#231D3B] border-y-2 border-r-2 border-[#FACC15]/80 text-[#FACC15] py-3 px-2 flex flex-col items-center gap-1.5 shadow-[0_4px_18px_rgba(0,0,0,0.65)] cursor-pointer transition"
           title="13 หน่วยพิทักษ์เซเรเทย์"
         >
           <PixelToriiIcon className="w-5 h-5" />
@@ -913,7 +912,7 @@ export function MainLobbyScreen({
             <button
               type="button"
               onClick={() => onOpenDivisionModal(12)}
-              className="pixel-btn w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+              className="rounded-xl bg-[#231D3B] hover:bg-[#2c244a] border border-[#FACC15]/40 hover:border-[#FACC15] w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition"
               title="โรงหลอม & หน้ากาก (หน่วย 12)"
             >
               <PixelHammerIcon className="w-4 h-4" />
@@ -922,22 +921,22 @@ export function MainLobbyScreen({
             <button
               type="button"
               onClick={() => onOpenDivisionModal(1)}
-              className="pixel-btn w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+              className="rounded-xl bg-[#231D3B] hover:bg-[#2c244a] border border-[#FACC15]/40 hover:border-[#FACC15] w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition"
               title="ประตูเซ็นไกมง (หน่วย 1)"
             >
-              <DivisionEmblemIcon divisionId={1} className="w-4 h-4" />
+              <DivisionEmblemIcon divisionId={1} className="w-4 h-4 rounded-full" />
               <span className="text-[9px] font-bold text-amber-200 leading-none">สุ่ม</span>
             </button>
             <button
               type="button"
               onClick={() => onOpenDivisionModal(4)}
-              className="relative pixel-btn w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+              className="relative rounded-xl bg-[#231D3B] hover:bg-[#2c244a] border border-[#FACC15]/40 hover:border-[#FACC15] w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition"
               title="หน่วยรักษาที่ 4"
             >
               <PixelPotionIcon className="w-4 h-4" />
               <span className="text-[9px] font-bold text-emerald-100 leading-none">รักษา</span>
               {injuredCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-[3px] bg-rose-600 border border-white text-white font-pixel text-[9px] font-bold flex items-center justify-center leading-none">
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 border border-white text-white text-[9px] font-bold flex items-center justify-center leading-none">
                   {injuredCount}
                 </span>
               )}
@@ -945,7 +944,7 @@ export function MainLobbyScreen({
             <button
               type="button"
               onClick={() => onOpenDivisionModal(6)}
-              className="pixel-btn w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+              className="rounded-xl bg-[#231D3B] hover:bg-[#2c244a] border border-[#FACC15]/40 hover:border-[#FACC15] w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition"
               title="กิลด์ตระกูลขุนนาง (หน่วย 6)"
             >
               <PixelGuildIcon className="w-4 h-4" />

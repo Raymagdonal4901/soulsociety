@@ -60,7 +60,7 @@ function BagItemIcon({ item, sizeClass = 'w-11 h-11' }) {
       <img
         src={item.image}
         alt={item.name}
-        className={`${sizeClass} object-contain [image-rendering:pixelated] drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]`}
+        className={`${sizeClass} object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]`}
       />
     );
   }

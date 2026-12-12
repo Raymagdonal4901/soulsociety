@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Gem, Lock, ShieldAlert, Sparkles, Star, Wallet, X } from 'lucide-react';
+import { Lock, ShieldAlert, Sparkles, Star, Wallet, X } from 'lucide-react';
 import { ZONE_TERRAINS } from '../data/combatSchema';
 import { getZoneSelectionConfig, ZONE_SELECTION_DATA } from '../data/zoneSelectionConfig';
 import { EnergyBar } from './EnergyBar';
@@ -7,6 +7,7 @@ import {
   PixelCoinIcon,
   PixelCompassIcon,
   PixelFlaskIcon,
+  PixelJewelIcon,
   PixelMaskIcon,
   PixelOreIcon,
   PixelScrollIcon,
@@ -51,7 +52,7 @@ function LootDropIcon({ icon, className = 'w-8 h-8' }) {
     case 'mask':
       return <PixelMaskIcon className={className} />;
     case 'jewel':
-      return <Gem className={`${className} text-cyan-300`} />;
+      return <PixelJewelIcon className={className} />;
     case 'kingCore':
       return <PixelSkullIcon className={`${className} text-[#FACC15]`} />;
     case 'core':

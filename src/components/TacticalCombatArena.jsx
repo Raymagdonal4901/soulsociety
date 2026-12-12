@@ -2211,7 +2211,8 @@ export function TacticalCombatArena({
                             <img
                               src={m.image}
                               alt={m.name}
-                              className="w-7 h-7 object-contain [image-rendering:pixelated]"
+                              style={{ transform: 'perspective(220px) rotateY(-28deg) scaleX(-1)' }}
+                              className="w-7 h-7 object-contain"
                             />
                             <div className="text-[10px] font-bold text-amber-200 leading-tight line-clamp-1">
                               {m.name} [{m.rarity}]

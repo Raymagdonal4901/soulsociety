@@ -29,7 +29,7 @@ function MeridianMaterialIcon({ resourceKey, className = 'w-6 h-6' }) {
         <img
           src="/assets/aistudio/Gemini_Generated_Image_cgcnx1cgcnx1cgcn_2ce75c6f.jpeg"
           alt="Tattered Scripture"
-          className={`${className} object-contain [image-rendering:pixelated]`}
+          className={`${className} object-contain`}
         />
       );
     case 'swordFragment':
