@@ -34,6 +34,8 @@ import {
   pickBestAutoAction,
 } from '../utils/turnBasedEngine';
 import { CharacterAvatar } from './CharacterAvatar';
+import { ModularPaperDollSprite } from './ModularPaperDollSprite';
+import { ModularCaptainSprite } from './ModularCaptainSprite';
 import { CombatBackdrop } from './CombatBackdrop';
 import {
   PixelCoinIcon,
@@ -332,11 +334,22 @@ export function TacticalCombatArena({
         }
       }
 
+      const attackerAlly = !animEvent.isEnemy
+        ? (currCombat.allies || []).find((a) => a.uid === animEvent.attackerUid) || null
+        : null;
       const isBuffInPlace = ['bankai', 'toggleMask', 'parry', 'skip', 'stun', 'warning'].includes(
         animEvent.actionType
       );
+      const isReaperRangedKido = Boolean(
+        attackerAlly?.faction === 'reaper' &&
+          animEvent.actionType === 'skill' &&
+          ['BAKUDO', 'KAIDO', 'BUFF'].includes(attackerAlly.kidoType)
+      );
       const isRangedCast =
-        !isBuffInPlace && (animEvent.vfxType === 'cero' || animEvent.actionType === 'ultimate');
+        !isBuffInPlace &&
+        (animEvent.vfxType === 'cero' ||
+          animEvent.actionType === 'ultimate' ||
+          isReaperRangedKido);
       const mode = isBuffInPlace ? 'buff' : isRangedCast ? 'ranged' : 'melee';
 
       let destX = ax;
@@ -957,12 +970,29 @@ export function TacticalCombatArena({
           const isMovingActor = actorMotion && !actorMotion.isEnemy && actorMotion.uid === ally.uid;
           const isDashing = isMovingActor && animStage === 'move';
           const isStriking = isMovingActor && animStage === 'vfx';
+          const useModularPaperDoll = ally.faction === 'reaper';
+          const useCaptainCombatSprite = ally.faction === 'captain';
+          const activeActionKind =
+            !isMovingActor || !activeAnim
+              ? 'SWORD'
+              : ['bankai', 'toggleMask', 'parry', 'skip', 'stun', 'warning'].includes(
+                    activeAnim.actionType
+                  )
+                ? 'BUFF'
+                : activeAnim.vfxType === 'cero' ||
+                    activeAnim.actionType === 'forbiddenChant' ||
+                    activeAnim.actionType === 'releaseChant' ||
+                    (activeAnim.actionType === 'skill' &&
+                      ['BAKUDO', 'KAIDO', 'BUFF'].includes(ally.kidoType))
+                  ? 'KIDO'
+                  : 'SWORD';
           const isSwapSelected = swapOriginUid === ally.uid;
           const isDragging = dragState?.uid === ally.uid;
           const displayX = isDragging ? dragState.xPct : pos.x;
           const displayY = isDragging ? dragState.yPct : pos.y;
           const hitInfo =
             animStage === 'impact' ? floatingHits.find((h) => h.targetUid === ally.uid) : null;
+          const isAllyTakingHit = Boolean(hitInfo && !hitInfo.isHeal && hitInfo.damage > 0);
           const hpPct = Math.max(0, Math.min(100, Math.round((ally.hp / ally.maxHp) * 100)));
 
           const activeTransform = isDragging
@@ -1045,17 +1075,33 @@ export function TacticalCombatArena({
                     style={{ width: `${unitSpritePx}px`, height: `${unitSpritePx}px` }}
                     className="absolute -left-5 top-1 opacity-40 blur-[1px] pointer-events-none scale-95"
                   >
-                    <div className="-scale-x-100 w-full h-full">
-                      <CharacterAvatar
-                        char={{
-                          ...ally,
-                          equippedMask: ally.isMasked ? ally.equippedMask : null,
-                          releaseStage: ally.bankaiTurnsLeft > 0 && ally.faction === 'arrancar' ? 2 : 1,
-                        }}
-                        sizeClass="w-full h-full"
-                        noMargin
+                    {useModularPaperDoll ? (
+                      <ModularPaperDollSprite
+                        unit={ally}
+                        facing="right"
+                        frameOverride={1}
+                        alpha={0.6}
                       />
-                    </div>
+                    ) : useCaptainCombatSprite ? (
+                      <ModularCaptainSprite
+                        unit={ally}
+                        facing="right"
+                        poseOverride={ally.bankaiTurnsLeft > 0 ? 'bankai' : 'basic'}
+                        alpha={0.6}
+                      />
+                    ) : (
+                      <div className="-scale-x-100 w-full h-full">
+                        <CharacterAvatar
+                          char={{
+                            ...ally,
+                            equippedMask: ally.isMasked ? ally.equippedMask : null,
+                            releaseStage: ally.bankaiTurnsLeft > 0 && ally.faction === 'arrancar' ? 2 : 1,
+                          }}
+                          sizeClass="w-full h-full"
+                          noMargin
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1088,18 +1134,46 @@ export function TacticalCombatArena({
                 {ally.parryReady && (
                   <div className="absolute -inset-1 rounded-full border-2 border-emerald-400/80 pointer-events-none" />
                 )}
-                <div className="-scale-x-100 w-full h-full">
-                  <CharacterAvatar
-                    char={{
-                      ...ally,
-                      equippedMask: ally.isMasked ? ally.equippedMask : null,
-                      releaseStage: ally.bankaiTurnsLeft > 0 && ally.faction === 'arrancar' ? 2 : 1,
-                    }}
-                    animated={ally.hp > 0}
-                    sizeClass="w-full h-full"
-                    noMargin
-                  />
-                </div>
+                {useModularPaperDoll ? (
+                  <div className="w-full h-full">
+                    <ModularPaperDollSprite
+                      unit={{
+                        ...ally,
+                        equippedMask: ally.isMasked ? ally.equippedMask : null,
+                      }}
+                      facing="right"
+                      animStage={animStage}
+                      isActiveActor={Boolean(isMovingActor)}
+                      actionKind={activeActionKind}
+                      speedFactor={speedFactor}
+                    />
+                  </div>
+                ) : useCaptainCombatSprite ? (
+                  <div className="w-full h-full">
+                    <ModularCaptainSprite
+                      unit={ally}
+                      facing="right"
+                      animStage={animStage}
+                      isActiveActor={Boolean(isMovingActor)}
+                      isTakingHit={isAllyTakingHit}
+                      actionType={activeAnim?.actionType || null}
+                      animated={ally.hp > 0}
+                    />
+                  </div>
+                ) : (
+                  <div className="-scale-x-100 w-full h-full">
+                    <CharacterAvatar
+                      char={{
+                        ...ally,
+                        equippedMask: ally.isMasked ? ally.equippedMask : null,
+                        releaseStage: ally.bankaiTurnsLeft > 0 && ally.faction === 'arrancar' ? 2 : 1,
+                      }}
+                      animated={ally.hp > 0}
+                      sizeClass="w-full h-full"
+                      noMargin
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Status Micro-Tags (Float below feet without shifting foot anchor) */}
@@ -1265,17 +1339,31 @@ export function TacticalCombatArena({
                   <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[82%] h-[22%] rounded-full bg-rose-500/35 border-2 border-amber-300/90 shadow-[0_0_14px_rgba(244,63,94,0.9)] pointer-events-none" />
                 )}
 
-                <img
-                  src={enemy.image}
-                  alt={enemy.name}
-                  referrerPolicy="no-referrer"
-                  style={{ width: `${unitSpritePx}px`, height: `${unitSpritePx}px` }}
-                  className={`relative z-10 object-contain [image-rendering:pixelated] ${
-                    enemy.isBoss
-                      ? 'drop-shadow-[0_0_12px_rgba(244,63,94,0.95)] drop-shadow-[0_0_5px_rgba(251,191,36,0.85)]'
-                      : 'drop-shadow-[0_6px_10px_rgba(0,0,0,0.85)]'
-                  }`}
-                />
+                {enemy.faction === 'captain' ? (
+                  <div style={{ width: `${unitSpritePx}px`, height: `${unitSpritePx}px` }} className="relative z-10">
+                    <ModularCaptainSprite
+                      unit={enemy}
+                      facing="left"
+                      animStage={animStage}
+                      isActiveActor={Boolean(isMovingEnemy)}
+                      isTakingHit={Boolean(hitInfo && !hitInfo.isHeal && hitInfo.damage > 0)}
+                      actionType={activeAnim?.actionType || null}
+                      animated={isAlive}
+                    />
+                  </div>
+                ) : (
+                  <img
+                    src={enemy.image}
+                    alt={enemy.name}
+                    referrerPolicy="no-referrer"
+                    style={{ width: `${unitSpritePx}px`, height: `${unitSpritePx}px` }}
+                    className={`relative z-10 object-contain [image-rendering:pixelated] ${
+                      enemy.isBoss
+                        ? 'drop-shadow-[0_0_12px_rgba(244,63,94,0.95)] drop-shadow-[0_0_5px_rgba(251,191,36,0.85)]'
+                        : 'drop-shadow-[0_6px_10px_rgba(0,0,0,0.85)]'
+                    }`}
+                  />
+                )}
 
                 {enemy.chargeTurnsLeft > 0 && (
                   <div className="absolute top-full left-1/2 -translate-x-1/2 mt-0.5 px-1.5 py-0.5 rounded-[3px] bg-rose-950/95 border border-rose-400 text-[10px] font-bold text-rose-200 flex items-center gap-0.5 whitespace-nowrap leading-none pointer-events-none">

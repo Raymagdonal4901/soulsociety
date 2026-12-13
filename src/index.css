@@ -1399,3 +1399,80 @@
   animation: ssj2SurgeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
+@keyframes senkaimonPortalSpinOuter {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(0.95);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes senkaimonPortalSpinInner {
+  0% {
+    transform: rotate(0deg) scale(1.02);
+  }
+  50% {
+    transform: rotate(180deg) scale(0.9);
+  }
+  100% {
+    transform: rotate(360deg) scale(1.02);
+  }
+}
+
+@keyframes senkaimonPortalSuckIn {
+  0% {
+    transform: rotate(0deg) scale(1.22);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.92;
+  }
+  75% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: rotate(250deg) scale(0.08);
+    opacity: 0;
+  }
+}
+
+@keyframes senkaimonCoreBreath {
+  0%,
+  100% {
+    transform: scale(0.88);
+    opacity: 0.86;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+
+.senkaimon-portal-spin-outer {
+  animation: senkaimonPortalSpinOuter 4.6s linear infinite;
+}
+
+.senkaimon-portal-spin-inner {
+  animation: senkaimonPortalSpinInner 2.7s linear infinite;
+}
+
+.senkaimon-portal-suck {
+  animation: senkaimonPortalSuckIn 2.2s cubic-bezier(0.32, 0.02, 0.85, 0.48) infinite;
+}
+
+.senkaimon-portal-core {
+  animation: senkaimonCoreBreath 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .senkaimon-portal-spin-outer,
+  .senkaimon-portal-spin-inner,
+  .senkaimon-portal-suck,
+  .senkaimon-portal-core {
+    animation: none;
+  }
+}

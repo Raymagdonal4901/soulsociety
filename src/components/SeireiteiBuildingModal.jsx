@@ -15,6 +15,7 @@ import { SenkaimonModal, HellButterfly } from './SenkaimonModal';
 import { MarketplacePanel } from './MarketplacePanel';
 import { SoulForgeModal } from './SoulForgeModal';
 import { MeridianNodesModal } from './MeridianNodesModal';
+import senkaimonGateBackdrop from '../assets/images/senkaimon_gate_backdrop_1797092465195.jpg';
 import {
   UNIFIED_SUMMON_TIERS,
   SENKAIMON_PITY_LIMITS,
@@ -92,6 +93,7 @@ export function SeireiteiBuildingModal({
   setPityState: setExternalPityState,
   onOpenCodex,
   onOpenKidoModal,
+  onOpenArenaModal,
 }) {
   const [activeDivId, _setActiveDivId] = useState(initialDivisionId || 1);
   const [nowTs, setNowTs] = useState(() => Date.now());
@@ -195,16 +197,60 @@ export function SeireiteiBuildingModal({
 
   // --- Division 1 Handlers ---
   const handleDiv1Summon = (count) => {
+    const ticketBalance = resources.hellTicket || 0;
+    const useTickets = ticketBalance >= count;
     const cost = count * 40;
-    if (tokens < cost) {
-      showNotice(`ต้องการ ${cost} $SOUL`, false);
+
+    if (!useTickets && tokens < cost) {
+      showNotice(`ต้องการ ${cost} $SOUL หรือ ${count} ตั๋วอัญเชิญ`, false);
       return;
     }
+
     setNotice(null);
-    setTokens((t) => t - cost);
+    if (useTickets) {
+      setResources?.((prev) => ({
+        ...prev,
+        hellTicket: Math.max(0, (prev.hellTicket || 0) - count),
+      }));
+    } else {
+      setTokens((t) => t - cost);
+    }
 
     const pool = [...REAPER_POOL, ...CHARACTER_POOL, ...ARRANCAR_POOL];
-    const { units: summoned, nextPityState } = rollUnifiedSummonBatch(count, activePityState, pool);
+    const { units: rawSummoned, nextPityState } = rollUnifiedSummonBatch(count, activePityState, pool);
+    let summoned = rawSummoned;
+
+    // Guarantee at least S+ on x10 pull
+    if (count >= 10 && !summoned.some((u) => ['S', 'SS', 'UR'].includes(u.rarity))) {
+      const sCandidates = pool.filter((u) => u.rarity === 'S');
+      if (sCandidates.length > 0 && summoned.length > 0) {
+        const guaranteedPick = sCandidates[Math.floor(Math.random() * sCandidates.length)];
+        const inferredFaction =
+          guaranteedPick.faction ||
+          (guaranteedPick.image?.includes('/arrancars/')
+            ? 'arrancar'
+            : guaranteedPick.image?.includes('/captains/')
+              ? 'captain'
+              : 'reaper');
+        summoned = [
+          ...summoned.slice(0, summoned.length - 1),
+          {
+            ...guaranteedPick,
+            templateId: guaranteedPick.id,
+            faction: inferredFaction,
+            instanceId: `u_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            level: 1,
+            exp: 0,
+            equippedWeaponId: null,
+            equippedMaskId: null,
+            isStaked: false,
+            injured: false,
+            kidoLevel: 1,
+            meridianLevel: 0,
+          },
+        ];
+      }
+    }
 
     if (setExternalPityState) {
       setExternalPityState(nextPityState);
@@ -490,56 +536,61 @@ export function SeireiteiBuildingModal({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+        className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
         onClick={onClose}
       >
         <div
-          className={`pixel-frame ${activeDivId === 8 ? 'max-w-5xl' : 'max-w-4xl'} w-full max-h-[92vh] flex flex-col overflow-hidden relative`}
+          className={`pixel-frame ${activeDivId === 1 || activeDivId === 8 ? 'max-w-6xl' : 'max-w-4xl'} w-full max-h-[94vh] flex flex-col overflow-hidden relative border-2 border-[#FACC15]/85`}
           onClick={(e) => e.stopPropagation()}
         >
           {/* Pixel Top Bar */}
-          <div className="px-4 py-3 border-b-2 border-[#352a48] bg-[#0d0a15] flex items-center justify-between gap-3">
+          <div className="px-4 py-2.5 border-b-2 border-[#FACC15]/45 bg-gradient-to-r from-[#141024] via-[#1d1633] to-[#141024] flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="pixel-slot p-1 shrink-0">
+              <div className="rounded-lg bg-[#1d1633] border border-[#FACC15]/75 p-1 shrink-0 shadow-[0_0_12px_rgba(250,204,21,0.25)]">
                 <DivisionEmblemIcon divisionId={currentDiv.id} className="w-9 h-9" />
               </div>
               <div className="min-w-0">
-                <h2 className="text-sm sm:text-base font-black text-amber-200 truncate">
-                  {currentDiv.id === 1
-                    ? 'หน่วยที่ 1 · ประตูเซ็นไกมง'
-                    : `หน่วยที่ ${currentDiv.number} · ${currentDiv.shortName}`}
-                </h2>
+                <div className="px-3 py-1 rounded-lg bg-[#231a3d] border border-[#FACC15]/55 inline-flex items-center">
+                  <h2 className="text-sm sm:text-base font-black text-amber-100 truncate">
+                    {currentDiv.id === 1
+                      ? 'หน่วยที่ 1 · ประตูเซ็นไกมง'
+                      : `หน่วยที่ ${currentDiv.number} · ${currentDiv.shortName}`}
+                  </h2>
+                </div>
                 {currentDiv.id !== 1 && (
-                  <p className="text-[11px] text-slate-400 truncate">
+                  <p className="text-[11px] text-slate-400 truncate mt-0.5">
                     หัวหน้าหน่วย: <span className="text-slate-200 font-bold">{currentDiv.captain}</span>
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="pixel-slot px-2.5 py-1 flex items-center gap-1.5 text-xs font-pixel tabular-nums">
+            <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+              <div className="rounded-lg bg-[#1a142d] border border-[#FACC15]/50 px-3 py-1.5 flex items-center gap-1.5 text-xs font-black tabular-nums">
                 <PixelCoinIcon className="w-4 h-4 shrink-0" />
-                <span className="text-amber-300 font-bold">{tokens.toLocaleString()}</span>
+                <span className="text-amber-300">{tokens.toLocaleString()} $SOUL</span>
               </div>
+              {currentDiv.id === 1 && (
+                <div className="rounded-lg bg-[#1a142d] border border-rose-400/50 px-3 py-1.5 flex items-center gap-1.5 text-xs font-black tabular-nums">
+                  <PixelTicketIcon className="w-4 h-4 shrink-0" />
+                  <span className="text-rose-200">{resources.hellTicket || 0} ตั๋วอัญเชิญ</span>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="ปิดหน้าต่าง"
-                className="pixel-btn p-1.5 text-slate-300 hover:text-white cursor-pointer"
+                className="w-8 h-8 rounded-lg bg-[#231D3B] border border-[#FACC15]/50 hover:border-[#FACC15] flex items-center justify-center text-slate-300 hover:text-white cursor-pointer transition"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-
-
-
           {/* Inline Pixel Feedback Bar */}
           {notice && (
             <div
-              className={`mx-4 mt-3 px-3 py-2 border-2 text-xs font-bold flex items-center justify-between gap-2 ${
+              className={`mx-4 mt-3 px-3 py-2 border-2 text-xs font-bold flex items-center justify-between gap-2 shrink-0 ${
                 notice.ok
                   ? 'bg-emerald-950/70 border-emerald-500 text-emerald-200'
                   : 'bg-rose-950/70 border-rose-500 text-rose-200'
@@ -557,167 +608,379 @@ export function SeireiteiBuildingModal({
           )}
 
           {/* Main Content */}
-          <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
+          <div className={`${activeDivId === 1 ? 'p-0' : 'p-4 sm:p-5'} overflow-y-auto flex-1 space-y-4`}>
             {/* ==================== DIVISION 1: GACHA & FUSION ==================== */}
             {activeDivId === 1 && (
-              <div className="space-y-4">
-                <div className="flex items-center gap-2 border-b-2 border-[#2a213b] pb-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDiv1Tab('summon');
-                      setNotice(null);
-                    }}
-                    className={`px-3.5 py-2 text-xs font-black flex items-center gap-2 cursor-pointer ${
-                      div1Tab === 'summon' ? 'pixel-btn-gold' : 'pixel-btn text-slate-300'
-                    }`}
-                  >
-                    <PixelToriiIcon className="w-4 h-4 shrink-0" />
-                    <span>สุ่มตัวละคร</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDiv1Tab('fuse');
-                      setNotice(null);
-                    }}
-                    className={`px-3.5 py-2 text-xs font-black flex items-center gap-2 cursor-pointer ${
-                      div1Tab === 'fuse' ? 'pixel-btn-violet' : 'pixel-btn text-slate-300'
-                    }`}
-                  >
-                    <PixelFlaskIcon className="w-4 h-4 shrink-0" />
-                    <span>หลอมตัวซ้ำ</span>
-                  </button>
-                  {onOpenCodex && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenCodex('captain')}
-                      className="pixel-btn px-3.5 py-2 text-xs font-black text-amber-200 flex items-center gap-1.5 cursor-pointer ml-auto whitespace-nowrap"
-                    >
-                      <BookOpen className="w-4 h-4 text-amber-300 shrink-0" />
-                      <span>สารานุกรม</span>
-                    </button>
-                  )}
-                </div>
+              <div className="flex flex-col">
+                {div1Tab === 'summon' ? (
+                  <div className="relative flex flex-col overflow-hidden bg-[#120e20]">
+                    {/* Atmospheric Senkaimon Gate Backdrop */}
+                    <div className="relative w-full min-h-[440px] sm:min-h-[490px] flex flex-col justify-between p-4 sm:p-6 overflow-hidden">
+                      {/* Shared 16:9 coordinate stage so portal vortex stays locked to the Torii archway */}
+                      <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-[54%] w-[max(100%,900px)] aspect-video select-none">
+                        <img
+                          src={senkaimonGateBackdrop}
+                          alt="ประตูเซ็นไกมงแห่งเซเรเทย์"
+                          className="w-full h-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
 
-                {div1Tab === 'summon' && (
-                  <div className="space-y-4">
-                    {/* Pixel Summon Altar */}
-                    <div className="pixel-slot p-4 space-y-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="pixel-slot p-2 animate-butterfly-hover shrink-0">
-                            <HellButterfly className="w-9 h-9" glowColor="#fbbf24" />
-                          </div>
-                          <div>
-                            <div className="text-sm sm:text-base font-black text-amber-300 flex items-center gap-2">
-                              <span>ประตูเซ็นไกมง</span>
-                              <span className="font-pixel text-[10px] px-1.5 py-0.5 ur-rainbow-badge">
-                                UR+
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-slate-400">
-                              อัญเชิญยมทูต · กัปตัน · อารันคาร์
-                            </div>
-                          </div>
-                        </div>
+                        {/* Circular Suction Vortex centered directly inside the Torii archway eye */}
+                        <div
+                          className="absolute -translate-x-1/2 -translate-y-1/2 w-[23%] aspect-square flex items-center justify-center rounded-full"
+                          style={{ left: '49.88%', top: '60.83%' }}
+                          aria-hidden="true"
+                        >
+                          <div
+                            className="absolute -inset-2 rounded-full blur-md opacity-80"
+                            style={{
+                              background:
+                                'radial-gradient(circle, rgba(56,189,248,0.45) 0%, rgba(168,85,247,0.38) 52%, transparent 74%)',
+                            }}
+                          />
 
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-300 font-pixel">
-                          <PixelTicketIcon className="w-4 h-4" />
-                          <span>{resources.hellTicket || 0}</span>
+                          {/* Outer clockwise spiral arms */}
+                          <svg
+                            viewBox="0 0 200 200"
+                            className="absolute inset-0 w-full h-full senkaimon-portal-spin-outer mix-blend-screen opacity-90"
+                          >
+                            <defs>
+                              <radialGradient id="senkaiSpiralFade" cx="50%" cy="50%" r="50%">
+                                <stop offset="12%" stopColor="#090517" stopOpacity="0" />
+                                <stop offset="48%" stopColor="#38bdf8" stopOpacity="0.95" />
+                                <stop offset="78%" stopColor="#a855f7" stopOpacity="0.7" />
+                                <stop offset="100%" stopColor="#4c1d95" stopOpacity="0" />
+                              </radialGradient>
+                            </defs>
+                            <g fill="none" strokeLinecap="round">
+                              <path
+                                d="M100 100 C118 82, 146 84, 166 106 C178 120, 174 148, 154 166"
+                                stroke="url(#senkaiSpiralFade)"
+                                strokeWidth="10"
+                              />
+                              <path
+                                d="M100 100 C82 118, 54 116, 34 94 C22 80, 26 52, 46 34"
+                                stroke="url(#senkaiSpiralFade)"
+                                strokeWidth="10"
+                              />
+                              <path
+                                d="M100 100 C118 118, 116 146, 94 166 C80 178, 52 174, 34 154"
+                                stroke="#67e8f9"
+                                strokeWidth="6"
+                                strokeOpacity="0.72"
+                              />
+                              <path
+                                d="M100 100 C82 82, 84 54, 106 34 C120 22, 148 26, 166 46"
+                                stroke="#c084fc"
+                                strokeWidth="7"
+                                strokeOpacity="0.78"
+                              />
+                            </g>
+                          </svg>
+
+                          {/* Inner faster swirl ribbons */}
+                          <svg
+                            viewBox="0 0 200 200"
+                            className="absolute inset-[10%] w-[80%] h-[80%] senkaimon-portal-spin-inner mix-blend-screen opacity-95"
+                          >
+                            <g fill="none" strokeLinecap="round">
+                              <path
+                                d="M100 100 C114 90, 134 94, 146 112 C154 126, 146 148, 128 156"
+                                stroke="#e0f2fe"
+                                strokeWidth="5"
+                                strokeOpacity="0.85"
+                              />
+                              <path
+                                d="M100 100 C86 110, 66 106, 54 88 C46 74, 54 52, 72 44"
+                                stroke="#e0f2fe"
+                                strokeWidth="5"
+                                strokeOpacity="0.85"
+                              />
+                              <path
+                                d="M100 100 C110 114, 106 134, 88 146 C74 154, 52 146, 44 128"
+                                stroke="#38bdf8"
+                                strokeWidth="4.5"
+                                strokeOpacity="0.9"
+                              />
+                              <path
+                                d="M100 100 C90 86, 94 66, 112 54 C126 46, 148 54, 156 72"
+                                stroke="#a855f7"
+                                strokeWidth="5.5"
+                                strokeOpacity="0.9"
+                              />
+                            </g>
+                          </svg>
+
+                          {/* Staggered suction rings pulling particles inward into the singularity */}
+                          {[0, 0.72, 1.44].map((delaySec) => (
+                            <svg
+                              key={delaySec}
+                              viewBox="0 0 200 200"
+                              className="absolute inset-0 w-full h-full senkaimon-portal-suck mix-blend-screen"
+                              style={{ animationDelay: `${delaySec}s` }}
+                            >
+                              <circle
+                                cx="100"
+                                cy="100"
+                                r="82"
+                                fill="none"
+                                stroke="#67e8f9"
+                                strokeWidth="3.5"
+                                strokeDasharray="24 22 10 26"
+                                strokeLinecap="round"
+                              />
+                              <circle cx="24" cy="76" r="3.5" fill="#e0f2fe" />
+                              <circle cx="174" cy="124" r="3.5" fill="#c084fc" />
+                              <circle cx="124" cy="24" r="3" fill="#38bdf8" />
+                              <circle cx="76" cy="174" r="3" fill="#a855f7" />
+                            </svg>
+                          ))}
+
+                          {/* Deep gravitational void core */}
+                          <div
+                            className="relative w-[34%] h-[34%] rounded-full senkaimon-portal-core"
+                            style={{
+                              background:
+                                'radial-gradient(circle, #04020c 0%, #09041c 46%, rgba(56,189,248,0.65) 76%, transparent 100%)',
+                              boxShadow:
+                                'inset 0 0 14px rgba(15,23,42,0.95), 0 0 18px rgba(139,92,246,0.7)',
+                            }}
+                          />
                         </div>
                       </div>
 
-                      {/* 3 Visual Icon Summon Action Cards */}
-                      <div className="grid grid-cols-3 gap-2.5">
+                      <div className="absolute inset-0 bg-gradient-to-b from-[#0b0816]/45 via-transparent to-[#120e20] pointer-events-none" />
+                      <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#120e20] via-[#120e20]/80 to-transparent pointer-events-none" />
+
+                      {/* Subtle Floating Hell Butterflies */}
+                      <div className="absolute top-16 left-[42%] animate-butterfly-hover pointer-events-none opacity-85 hidden sm:block">
+                        <HellButterfly className="w-7 h-7" glowColor="#a855f7" />
+                      </div>
+                      <div className="absolute top-24 right-[32%] animate-butterfly-hover pointer-events-none opacity-80 hidden sm:block">
+                        <HellButterfly className="w-6 h-6" glowColor="#38bdf8" />
+                      </div>
+
+                      {/* Top Tabs Row inside Courtyard */}
+                      <div className="relative z-10 flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDiv1Tab('summon');
+                              setNotice(null);
+                            }}
+                            className="px-4 py-2 rounded-lg bg-gradient-to-b from-[#FACC15] to-[#ca8a04] border border-[#fef08a] text-[#141024] text-xs sm:text-sm font-black flex items-center gap-2 shadow-[0_0_16px_rgba(250,204,21,0.4)] cursor-pointer whitespace-nowrap"
+                          >
+                            <PixelToriiIcon className="w-5 h-5 shrink-0" />
+                            <span>สุ่มตัวละคร</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDiv1Tab('fuse');
+                              setNotice(null);
+                            }}
+                            className="px-4 py-2 rounded-lg bg-[#1d1733]/90 hover:bg-[#2a2148] border border-purple-400/50 text-slate-200 text-xs sm:text-sm font-black flex items-center gap-2 backdrop-blur-sm cursor-pointer transition whitespace-nowrap"
+                          >
+                            <PixelFlaskIcon className="w-4 h-4 shrink-0" />
+                            <span>หลอมตัวซ้ำ</span>
+                          </button>
+                        </div>
+
+                        {onOpenCodex && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenCodex('captain')}
+                            className="px-4 py-2 rounded-lg bg-[#1d1733]/90 hover:bg-[#2a2148] border border-[#FACC15]/55 text-amber-200 text-xs sm:text-sm font-black flex items-center gap-1.5 backdrop-blur-sm cursor-pointer transition whitespace-nowrap"
+                          >
+                            <BookOpen className="w-4 h-4 text-amber-300 shrink-0" />
+                            <span>สารานุกรม</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Left-Aligned Gate Banner Copy */}
+                      <div className="relative z-10 my-6 sm:my-10 max-w-md rounded-xl bg-gradient-to-r from-[#0d0919]/80 via-[#0d0919]/50 to-transparent p-3 backdrop-blur-[2px]">
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                          <h3 className="text-lg sm:text-2xl font-black text-[#FACC15] drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
+                            ประตูเซ็นไกมง (Senkaimon Gate)
+                          </h3>
+                          <span className="font-pixel text-[11px] px-2 py-0.5 rounded ur-rainbow-badge shadow-md">
+                            UR+
+                          </span>
+                        </div>
+                        <p className="text-xs sm:text-sm font-bold text-slate-100 mt-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
+                          อัญเชิญยมทูต · หัวหน้าหน่วย · อารันคาร์
+                        </p>
+                      </div>
+
+                      {/* 3 Ornate Summon Cards */}
+                      <div className="relative z-10 grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5 pt-6">
+                        {/* x1 Card */}
                         <button
                           type="button"
                           onClick={() => handleDiv1Summon(1)}
-                          className="pixel-btn p-3 flex flex-col items-center justify-center gap-1.5 cursor-pointer text-amber-200"
+                          className="group relative rounded-xl bg-gradient-to-b from-[#2f2e64]/95 via-[#22214a]/95 to-[#161533]/95 border-2 border-[#818cf8]/85 hover:border-[#c7d2fe] px-4 pt-7 pb-4 flex flex-col items-center justify-center gap-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.65)] hover:-translate-y-0.5 cursor-pointer transition"
                         >
-                          <PixelToriiIcon className="w-7 h-7" />
-                          <span className="font-pixel text-base sm:text-lg font-bold">x1</span>
-                          <span className="flex items-center gap-1 text-sm font-pixel text-amber-300 tabular-nums">
-                            <PixelCoinIcon className="w-4 h-4" /> 40
+                          <div className="absolute -top-6 left-1/2 -translate-x-1/2 pointer-events-none group-hover:scale-105 transition-transform">
+                            <PixelToriiIcon className="w-11 h-11 drop-shadow-[0_0_10px_rgba(129,140,248,0.65)]" />
+                          </div>
+                          <span className="text-lg sm:text-xl font-black text-white tracking-wide">
+                            อัญเชิญ x1
                           </span>
+                          <div className="flex items-center justify-center gap-1.5 text-xs sm:text-sm font-bold text-slate-100 tabular-nums flex-wrap">
+                            <PixelCoinIcon className="w-4 h-4 shrink-0" />
+                            <span className="text-amber-300">40 $SOUL</span>
+                            <span className="text-slate-300">หรือ</span>
+                            <PixelTicketIcon className="w-4 h-4 shrink-0" />
+                            <span className="text-rose-200">1</span>
+                          </div>
                         </button>
 
+                        {/* x5 Card */}
                         <button
                           type="button"
                           onClick={() => handleDiv1Summon(5)}
-                          className="pixel-btn-gold p-3 flex flex-col items-center justify-center gap-1.5 cursor-pointer"
+                          className="group relative rounded-xl bg-gradient-to-b from-[#facc15]/95 via-[#d97706]/95 to-[#92400e]/95 border-2 border-[#fef08a] px-4 pt-7 pb-5 flex flex-col items-center justify-center gap-1.5 shadow-[0_8px_28px_rgba(245,158,11,0.45)] hover:-translate-y-0.5 hover:brightness-105 cursor-pointer transition"
                         >
-                          <PixelToriiIcon className="w-7 h-7" />
-                          <span className="font-pixel text-base sm:text-lg font-bold">x5</span>
-                          <span className="flex items-center gap-1 text-sm font-pixel tabular-nums">
-                            <PixelCoinIcon className="w-4 h-4" /> 200
+                          <div className="absolute -top-6 left-1/2 -translate-x-1/2 pointer-events-none group-hover:scale-105 transition-transform">
+                            <PixelToriiIcon className="w-11 h-11 drop-shadow-[0_0_12px_rgba(254,240,138,0.8)]" />
+                          </div>
+                          <span className="text-lg sm:text-xl font-black text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)] tracking-wide">
+                            อัญเชิญ x5
+                          </span>
+                          <div className="flex items-center justify-center gap-1.5 text-xs sm:text-sm font-bold text-amber-50 tabular-nums flex-wrap">
+                            <PixelCoinIcon className="w-4 h-4 shrink-0" />
+                            <span>200 $SOUL</span>
+                            <span className="text-amber-200">หรือ</span>
+                            <PixelTicketIcon className="w-4 h-4 shrink-0" />
+                            <span>5</span>
+                          </div>
+                          <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-4 py-0.5 rounded bg-[#78350f] border border-[#fef08a] text-[11px] font-black text-[#fef08a] shadow-md whitespace-nowrap">
+                            คุ้มค่า
                           </span>
                         </button>
 
+                        {/* x10 Card */}
                         <button
                           type="button"
                           onClick={() => handleDiv1Summon(10)}
-                          className="pixel-btn-crimson p-3 flex flex-col items-center justify-center gap-1.5 cursor-pointer"
+                          className="group relative rounded-xl bg-gradient-to-b from-[#e11d48]/95 via-[#be123c]/95 to-[#881337]/95 border-2 border-[#fecdd3] px-4 pt-7 pb-5 flex flex-col items-center justify-center gap-1.5 shadow-[0_8px_30px_rgba(225,29,72,0.5)] hover:-translate-y-0.5 hover:brightness-105 cursor-pointer transition"
                         >
-                          <PixelToriiIcon className="w-7 h-7" />
-                          <span className="font-pixel text-base sm:text-lg font-bold">x10</span>
-                          <span className="flex items-center gap-1 text-sm font-pixel text-amber-200 tabular-nums">
-                            <PixelCoinIcon className="w-4 h-4" /> 400
+                          <div className="absolute -top-6 left-1/2 -translate-x-1/2 pointer-events-none group-hover:scale-105 transition-transform">
+                            <PixelToriiIcon className="w-11 h-11 drop-shadow-[0_0_12px_rgba(250,204,21,0.75)]" />
+                          </div>
+                          <span className="text-lg sm:text-xl font-black text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)] tracking-wide">
+                            อัญเชิญ x10
+                          </span>
+                          <div className="flex items-center justify-center gap-1.5 text-xs sm:text-sm font-bold text-rose-50 tabular-nums flex-wrap">
+                            <PixelCoinIcon className="w-4 h-4 shrink-0" />
+                            <span className="text-amber-200">400 $SOUL</span>
+                            <span className="text-rose-200">หรือ</span>
+                            <PixelTicketIcon className="w-4 h-4 shrink-0" />
+                            <span>10</span>
+                          </div>
+                          <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-4 py-0.5 rounded bg-[#7f1d1d] border border-[#fef08a] text-[11px] font-black text-[#fef08a] shadow-md whitespace-nowrap">
+                            การันตี S+ / โบนัส!
                           </span>
                         </button>
                       </div>
+                    </div>
 
-                      {/* Pity Meters & Clean Unboxed Rate Strip */}
-                      <div className="pt-3 border-t-2 border-[#2a213b] space-y-2.5">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm font-bold tabular-nums">
-                          <div className="space-y-1">
-                            <div className="flex justify-between text-rose-300">
-                              <span>SS+ PITY</span>
-                              <span>
-                                {activePityState.pitySS}/{SENKAIMON_PITY_LIMITS.SS}
-                              </span>
-                            </div>
-                            <div className="pixel-meter h-3">
-                              <div
-                                className="h-full bg-rose-500 transition-all"
-                                style={{ width: `${pitySSPct}%` }}
-                              />
-                            </div>
+                    {/* Bottom Pity Meters & Summon Rates Strip */}
+                    <div className="px-4 sm:px-6 pt-4 pb-5 bg-[#120e20] border-t border-purple-500/25 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm font-black tabular-nums">
+                        <div className="space-y-1.5">
+                          <div className="flex justify-between text-purple-200">
+                            <span>SS+ PITY:</span>
+                            <span className="text-white">
+                              {activePityState.pitySS} / {SENKAIMON_PITY_LIMITS.SS}
+                            </span>
                           </div>
-
-                          <div className="space-y-1">
-                            <div className="flex justify-between ur-rainbow-text font-bold">
-                              <span>UR PITY</span>
-                              <span>
-                                {activePityState.pityUR}/{SENKAIMON_PITY_LIMITS.UR}
-                              </span>
-                            </div>
-                            <div className="pixel-meter h-3">
-                              <div
-                                className="h-full ur-rainbow-badge transition-all"
-                                style={{ width: `${pityURPct}%` }}
-                              />
-                            </div>
+                          <div className="h-3 rounded-full bg-[#09070f] border border-purple-400/50 overflow-hidden p-0.5">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-purple-500 to-rose-500 transition-all"
+                              style={{ width: `${pitySSPct}%` }}
+                            />
                           </div>
                         </div>
 
-                        {/* Flat square-dot drop rate legend (zero capsules) */}
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-200 tabular-nums">
-                          {[...UNIFIED_SUMMON_TIERS].reverse().map((tier) => (
-                            <span key={tier.rarity} className="inline-flex items-center gap-1">
-                              <span
-                                className={`inline-block w-2.5 h-2.5 ${
-                                  RARITY_DOT_COLOR[tier.rarity] || 'bg-slate-400'
-                                }`}
-                              />
-                              <span>
-                                {tier.rarity} {tier.weight}%
-                              </span>
+                        <div className="space-y-1.5">
+                          <div className="flex justify-between text-amber-300">
+                            <span>UR PITY:</span>
+                            <span className="text-white">
+                              {activePityState.pityUR} / {SENKAIMON_PITY_LIMITS.UR}
                             </span>
-                          ))}
+                          </div>
+                          <div className="h-3 rounded-full bg-[#09070f] border border-[#FACC15]/60 overflow-hidden p-0.5">
+                            <div
+                              className="h-full rounded-full ur-rainbow-badge transition-all"
+                              style={{ width: `${pityURPct}%` }}
+                            />
+                          </div>
                         </div>
                       </div>
+
+                      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs font-bold text-slate-200 tabular-nums pt-0.5">
+                        <span className="text-slate-300">อัตราอัญเชิญ:</span>
+                        {[...UNIFIED_SUMMON_TIERS].reverse().map((tier) => (
+                          <span key={tier.rarity} className="inline-flex items-center gap-1.5">
+                            <span
+                              className={`inline-block w-2.5 h-2.5 rounded-[2px] ${
+                                RARITY_DOT_COLOR[tier.rarity] || 'bg-slate-400'
+                              }`}
+                            />
+                            <span>
+                              {tier.rarity} {tier.weight}%
+                            </span>
+                          </span>
+                        ))}
+                      </div>
                     </div>
+                  </div>
+                ) : (
+                  <div className="p-4 sm:p-5 space-y-4">
+                    <div className="flex items-center justify-between gap-2 border-b-2 border-[#2a213b] pb-3 flex-wrap">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDiv1Tab('summon');
+                            setNotice(null);
+                          }}
+                          className="px-3.5 py-2 text-xs font-black flex items-center gap-2 cursor-pointer pixel-btn text-slate-300"
+                        >
+                          <PixelToriiIcon className="w-4 h-4 shrink-0" />
+                          <span>สุ่มตัวละคร</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDiv1Tab('fuse');
+                            setNotice(null);
+                          }}
+                          className="px-3.5 py-2 text-xs font-black flex items-center gap-2 cursor-pointer pixel-btn-violet"
+                        >
+                          <PixelFlaskIcon className="w-4 h-4 shrink-0" />
+                          <span>หลอมตัวซ้ำ</span>
+                        </button>
+                      </div>
+                      {onOpenCodex && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenCodex('captain')}
+                          className="pixel-btn px-3.5 py-2 text-xs font-black text-amber-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <BookOpen className="w-4 h-4 text-amber-300 shrink-0" />
+                          <span>สารานุกรม</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {div1Tab === 'summon' && (
+                  <div className="px-4 sm:px-6 pb-4">
 
                     {/* Latest Summon Result */}
                     {!senkaimonSession && gachaResult && gachaResult.length > 0 && (
@@ -784,7 +1047,7 @@ export function SeireiteiBuildingModal({
                 )}
 
                 {div1Tab === 'fuse' && (
-                  <div className="space-y-3">
+                  <div className="px-4 sm:px-5 pb-5 space-y-3">
                     {/* Tier Selector & Cost */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex gap-1.5">
@@ -1360,11 +1623,20 @@ export function SeireiteiBuildingModal({
 
                   <button
                     type="button"
-                    onClick={handlePvpBattle}
-                    className="pixel-btn-crimson w-full py-2.5 text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
+                    onClick={() => (onOpenArenaModal ? onOpenArenaModal() : handlePvpBattle())}
+                    className="pixel-btn-gold w-full py-2.5 text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <PixelSwordIcon className="w-4 h-4" />
-                    <span>เริ่มประลอง 5v5</span>
+                    <span>เปิดลานประลองเซเรเทย์ &amp; ชิงเก้าอี้ 13 หน่วย</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handlePvpBattle}
+                    className="pixel-btn-crimson w-full py-2 text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <PixelSwordIcon className="w-4 h-4" />
+                    <span>ประลองด่วน 5v5</span>
                   </button>
 
                   {pvpLog && (

@@ -20,6 +20,15 @@ import { createDefaultKidoScrollInstance, getScrollUpgradeCost } from './utils/k
 import { KidoScrollInventoryModal } from './components/KidoScrollInventoryModal';
 import { InventoryBagModal } from './components/InventoryBagModal';
 import { NftMarketplaceModal } from './components/NftMarketplaceModal';
+import { SeireiteiArenaModal } from './components/SeireiteiArenaModal';
+import { SquadWarModal } from './components/SquadWarModal';
+import { SpriteCombatSandboxModal } from './components/SpriteCombatSandboxModal';
+import {
+  INITIAL_SEASON_POOL,
+  buildInitialBattleLogs,
+  buildInitialSquadSeats,
+} from './utils/seireiteiArena';
+import { buildInitialSquadWarState } from './utils/squadWar';
 import { canUnitEquipMask } from './data/masks';
 import { getOrCreateEnergyPlayerId, getEnergyRarities, postEnergyRequest } from './utils/energy';
 import {
@@ -40,6 +49,22 @@ export default function App() {
   const [showKidoModal, setShowKidoModal] = useState(false);
   const [showInventoryModal, setShowInventoryModal] = useState(false);
   const [showMarketplaceModal, setShowMarketplaceModal] = useState(false);
+  const [showArenaModal, setShowArenaModal] = useState(false);
+  const [showSquadModal, setShowSquadModal] = useState(false);
+  const [showSpriteCombatSandbox, setShowSpriteCombatSandbox] = useState(false);
+  const [arenaPlayer, setArenaPlayer] = useState(() => ({
+    playerId: 'player_main',
+    name: 'หัวหน้าหน่วย (คุณ)',
+    elo: 2340,
+    freeTicketsUsed: 1,
+    paidEntriesToday: 0,
+    soulBalance: 1250,
+    squadSeat: null,
+  }));
+  const [seasonPool, setSeasonPool] = useState(() => ({ ...INITIAL_SEASON_POOL }));
+  const [squadSeats, setSquadSeats] = useState(() => buildInitialSquadSeats());
+  const [battleLogs, setBattleLogs] = useState(() => buildInitialBattleLogs(2340));
+  const [squadWarState, setSquadWarState] = useState(() => buildInitialSquadWarState());
   const [walletConnected, setWalletConnected] = useState(true);
   const [walletAddress] = useState('0x7A4C8E21D9B03F9F2B');
   const [energyPlayerId] = useState(() => getOrCreateEnergyPlayerId());
@@ -1242,6 +1267,7 @@ export default function App() {
             onOpenKidoModal={() => setShowKidoModal(true)}
             onOpenInventoryModal={() => setShowInventoryModal(true)}
             onOpenMarketplaceModal={() => setShowMarketplaceModal(true)}
+            onOpenArenaModal={() => setShowArenaModal(true)}
             energyState={energyState}
             energyError={energyError}
             energyActionLoading={energyActionLoading}
@@ -1252,8 +1278,17 @@ export default function App() {
             walletConnected={walletConnected}
             walletAddress={walletAddress}
             onToggleWallet={handleToggleWallet}
-            onOpenDivisionModal={(divId) => setActiveBuildingId(divId)}
+            onOpenDivisionModal={(divId) => {
+              if (divId === 9) {
+                setShowArenaModal(true);
+              } else if (divId === 6) {
+                setShowSquadModal(true);
+              } else {
+                setActiveBuildingId(divId);
+              }
+            }}
             onStartTurnBasedCombat={handleStartTurnBasedCombat}
+            onOpenSpriteSandbox={() => setShowSpriteCombatSandbox(true)}
             onOpenCodex={(tab = 'all') => setCodexInitialTab(tab)}
           />
         )}
@@ -1498,6 +1533,10 @@ export default function App() {
           pityState={pityState}
           setPityState={setPityState}
           onOpenCodex={(tab = 'all') => setCodexInitialTab(tab)}
+          onOpenArenaModal={() => {
+            setActiveBuildingId(null);
+            setShowArenaModal(true);
+          }}
         />
       )}
 
@@ -1608,6 +1647,46 @@ export default function App() {
           onClose={() => setCodexInitialTab(null)}
         />
       )}
+
+      <SeireiteiArenaModal
+        isOpen={showArenaModal}
+        onClose={() => setShowArenaModal(false)}
+        tokens={tokens}
+        setTokens={setTokens}
+        setBurnedTotalSoul={setBurnedTotalSoul}
+        allUnits={allUnits}
+        squadIds={squadIds}
+        arenaPlayer={arenaPlayer}
+        setArenaPlayer={setArenaPlayer}
+        seasonPool={seasonPool}
+        setSeasonPool={setSeasonPool}
+        squadSeats={squadSeats}
+        setSquadSeats={setSquadSeats}
+        battleLogs={battleLogs}
+        setBattleLogs={setBattleLogs}
+      />
+
+      <SquadWarModal
+        isOpen={showSquadModal}
+        onClose={() => setShowSquadModal(false)}
+        tokens={tokens}
+        setTokens={setTokens}
+        burnedTotalSoul={burnedTotalSoul}
+        setBurnedTotalSoul={setBurnedTotalSoul}
+        setResources={setResources}
+        allUnits={allUnits}
+        squadIds={squadIds}
+        walletConnected={walletConnected}
+        walletAddress={walletAddress}
+        squadWarState={squadWarState}
+        setSquadWarState={setSquadWarState}
+        seasonPool={seasonPool}
+      />
+
+      <SpriteCombatSandboxModal
+        isOpen={showSpriteCombatSandbox}
+        onClose={() => setShowSpriteCombatSandbox(false)}
+      />
 
       {senkaimonSession && (
         <SenkaimonModal

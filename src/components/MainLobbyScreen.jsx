@@ -10,7 +10,6 @@ import {
   Wallet,
   ClipboardList,
   CheckCircle2,
-  Network,
 } from 'lucide-react';
 import { CharacterAvatar, WeaponIcon, MaskIcon } from './CharacterAvatar';
 import { EnergyBar } from './EnergyBar';
@@ -42,12 +41,10 @@ import {
   PixelHammerIcon,
   PixelPotionIcon,
   PixelScrollIcon,
-  PixelShopIcon,
   PixelCompassIcon,
   PixelGiftIcon,
   PixelMailIcon,
   PixelChatIcon,
-  PixelGuildIcon,
   PixelMaskIcon,
   PixelBagIcon,
 } from './PixelIcons';
@@ -105,6 +102,7 @@ export function MainLobbyScreen({
   setSquadSlotIds,
   onOpenInventoryModal,
   onOpenMarketplaceModal,
+  onOpenArenaModal,
   energyState,
   energyError,
   energyActionLoading = false,
@@ -116,6 +114,7 @@ export function MainLobbyScreen({
   walletAddress = '0x7A4C8E21D9B03F9F2B',
   onToggleWallet,
   onOpenDivisionModal,
+  onOpenSpriteSandbox,
   onOpenCodex,
 }) {
   const [tickerIndex, setTickerIndex] = useState(0);
@@ -841,21 +840,21 @@ export function MainLobbyScreen({
       {/* ZONE 5: BOTTOM NAVIGATION DOCK (Dark Purple #141024 + Gold)    */}
       {/* ============================================================== */}
       <footer className="relative z-30 w-full px-3 sm:px-5 py-2 bg-[#141024]/95 border-t-2 border-[#FACC15]/85 shadow-[0_-6px_24px_rgba(0,0,0,0.85)] flex flex-wrap items-center justify-between gap-2.5">
-        {/* Left: 4 Primary Dock Items + Secondary Shortcuts */}
-        <div className="flex items-center gap-2 sm:gap-4 overflow-x-auto pb-0.5">
+        {/* Left: 8 Uniform Dock Items Closely Aligned */}
+        <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto pb-0.5">
           <button
             type="button"
             onClick={() => {
               setSelectedSquadSlotIndex(null);
               setShowTeamModal(true);
             }}
-            className="group flex flex-col items-center justify-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[#231D3B] border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
             title="จัดทีม (สูงสุด 5 ตัว)"
           >
-            <div className="w-10 h-10 rounded-lg bg-[#231D3B] border border-[#FACC15]/55 flex items-center justify-center group-hover:border-[#FACC15]">
-              <PixelShieldIcon className="w-6 h-6" />
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+              <img src="/icons/dock/team.png" alt="จัดทีม" className="w-full h-full object-cover" />
             </div>
-            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none">
+            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
               จัดทีม
             </span>
           </button>
@@ -863,13 +862,13 @@ export function MainLobbyScreen({
           <button
             type="button"
             onClick={() => onOpenInventoryModal?.()}
-            className="group flex flex-col items-center justify-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[#231D3B] border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
             title="คลังเก็บของ / กระเป๋าอุปกรณ์"
           >
-            <div className="w-10 h-10 rounded-lg bg-[#231D3B] border border-[#FACC15]/55 flex items-center justify-center group-hover:border-[#FACC15]">
-              <PixelBagIcon className="w-6 h-6" />
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+              <img src="/icons/dock/bag.png" alt="คลังเก็บของ" className="w-full h-full object-cover" />
             </div>
-            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none">
+            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
               คลังเก็บของ
             </span>
           </button>
@@ -881,13 +880,13 @@ export function MainLobbyScreen({
                 activeSquadUnits[0]?.instanceId || activeSquadUnits[0]?.id || '__default__'
               )
             }
-            className="group flex flex-col items-center justify-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[#231D3B] border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
             title="เปิดจุดชีพจรวิญญาณ 7 จุด"
           >
-            <div className="w-10 h-10 rounded-lg bg-[#231D3B] border border-cyan-400/55 flex items-center justify-center group-hover:border-[#FACC15]">
-              <Network className="w-5 h-5 text-cyan-300" />
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+              <img src="/icons/dock/meridian.png" alt="ชีพจรวิญญาณ" className="w-full h-full object-cover" />
             </div>
-            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none">
+            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
               ชีพจรวิญญาณ
             </span>
           </button>
@@ -897,68 +896,105 @@ export function MainLobbyScreen({
             onClick={() =>
               onOpenMarketplaceModal ? onOpenMarketplaceModal() : onOpenDivisionModal(8)
             }
-            className="group flex flex-col items-center justify-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[#231D3B] border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
             title="ตลาดซื้อขาย NFT & ร้านค้าวิญญาณ"
           >
-            <div className="w-10 h-10 rounded-lg bg-[#231D3B] border border-[#FACC15]/55 flex items-center justify-center group-hover:border-[#FACC15]">
-              <PixelShopIcon className="w-6 h-6" />
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+              <img src="/icons/dock/market.png" alt="ตลาด NFT" className="w-full h-full object-cover" />
             </div>
-            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none">
+            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
               ตลาด NFT
             </span>
           </button>
 
-          <div className="hidden md:flex items-center gap-1.5 pl-2 border-l border-purple-500/35">
-            <button
-              type="button"
-              onClick={() => onOpenDivisionModal(12)}
-              className="rounded-xl bg-[#231D3B] hover:bg-[#2c244a] border border-[#FACC15]/40 hover:border-[#FACC15] w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition"
-              title="โรงหลอม & หน้ากาก (หน่วย 12)"
-            >
-              <PixelHammerIcon className="w-4 h-4" />
-              <span className="text-[9px] font-bold text-orange-100 leading-none">อาวุธ</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenDivisionModal(1)}
-              className="rounded-xl bg-[#231D3B] hover:bg-[#2c244a] border border-[#FACC15]/40 hover:border-[#FACC15] w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition"
-              title="ประตูเซ็นไกมง (หน่วย 1)"
-            >
-              <DivisionEmblemIcon divisionId={1} className="w-4 h-4 rounded-full" />
-              <span className="text-[9px] font-bold text-amber-200 leading-none">สุ่ม</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenDivisionModal(4)}
-              className="relative rounded-xl bg-[#231D3B] hover:bg-[#2c244a] border border-[#FACC15]/40 hover:border-[#FACC15] w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition"
-              title="หน่วยรักษาที่ 4"
-            >
-              <PixelPotionIcon className="w-4 h-4" />
-              <span className="text-[9px] font-bold text-emerald-100 leading-none">รักษา</span>
+          <button
+            type="button"
+            onClick={() => onOpenDivisionModal(12)}
+            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            title="โรงหลอม & หน้ากาก (หน่วย 12)"
+          >
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+              <img src="/icons/dock/weapon.png" alt="อาวุธ" className="w-full h-full object-cover" />
+            </div>
+            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
+              อาวุธ
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenDivisionModal(1)}
+            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            title="ประตูเซ็นไกมง (หน่วย 1)"
+          >
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+              <img src="/icons/dock/gacha.png" alt="สุ่ม" className="w-full h-full object-cover" />
+            </div>
+            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
+              สุ่ม
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenDivisionModal(4)}
+            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            title="หน่วยรักษาที่ 4"
+          >
+            <div className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-visible shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+              <img src="/icons/dock/heal.png" alt="รักษา" className="w-full h-full object-cover rounded-lg" />
               {injuredCount > 0 && (
                 <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 border border-white text-white text-[9px] font-bold flex items-center justify-center leading-none">
                   {injuredCount}
                 </span>
               )}
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenDivisionModal(6)}
-              className="rounded-xl bg-[#231D3B] hover:bg-[#2c244a] border border-[#FACC15]/40 hover:border-[#FACC15] w-11 h-11 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition"
-              title="กิลด์ตระกูลขุนนาง (หน่วย 6)"
-            >
-              <PixelGuildIcon className="w-4 h-4" />
-              <span className="text-[9px] font-bold text-amber-100 leading-none">กิลด์</span>
-            </button>
-          </div>
+            </div>
+            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
+              รักษา
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenDivisionModal(6)}
+            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            title="กิลด์ตระกูลขุนนาง (หน่วย 6)"
+          >
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+              <img src="/icons/dock/guild.png" alt="กิลด์" className="w-full h-full object-cover" />
+            </div>
+            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
+              กิลด์
+            </span>
+          </button>
         </div>
 
         {/* Right: Large Primary BATTLE CTA */}
         <div className="flex items-center gap-2">
           <button
             type="button"
+            onClick={() => (onOpenArenaModal ? onOpenArenaModal() : onOpenDivisionModal(9))}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#231D3B] border border-rose-400/70 hover:border-[#FACC15] text-xs font-black text-rose-200 hover:text-[#FACC15] cursor-pointer transition whitespace-nowrap"
+            title="ลานประลองเซเรเทย์ & ศึกชิงเก้าอี้หัวหน้าหน่วย 13"
+          >
+            <PixelSwordIcon className="w-4 h-4 shrink-0" />
+            <span>ลานประลอง</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenSpriteSandbox?.()}
+            className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#231D3B] border border-cyan-400/70 hover:border-[#FACC15] text-xs font-black text-cyan-200 hover:text-[#FACC15] cursor-pointer transition whitespace-nowrap"
+            title="ทดสอบระบบอนิเมชันต่อสู้ 2x4 Sprite Sheet (Sword Slash & Kido Cast)"
+          >
+            <PixelSwordIcon className="w-4 h-4 shrink-0" />
+            <span>จำลองท่า 2x4</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowBattleModal(true)}
-            className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#231D3B] border border-[#FACC15]/60 hover:border-[#FACC15] text-xs font-bold text-amber-200 cursor-pointer transition"
+            className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#231D3B] border border-[#FACC15]/60 hover:border-[#FACC15] text-xs font-bold text-amber-200 cursor-pointer transition whitespace-nowrap"
           >
             <PixelSwordIcon className="w-4 h-4" />
             <span>โหมดพิเศษ</span>
@@ -1361,18 +1397,22 @@ export function MainLobbyScreen({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => {
-                  onOpenDivisionModal(9);
+                  if (onOpenArenaModal) {
+                    onOpenArenaModal();
+                  } else {
+                    onOpenDivisionModal(9);
+                  }
                   setShowBattleModal(false);
                 }}
-                className="pixel-slot hover:border-rose-400 p-4 flex flex-col items-center text-center gap-2 cursor-pointer"
+                className="pixel-slot hover:border-[#FACC15] p-4 flex flex-col items-center text-center gap-2 cursor-pointer"
               >
                 <PixelSwordIcon className="w-8 h-8" />
-                <div className="text-sm font-black text-rose-300">ประลอง PvP 5v5</div>
-                <div className="font-pixel text-[10px] text-slate-400">หน่วยที่ 9</div>
+                <div className="text-sm font-black text-rose-300">ลานประลองเซเรเทย์</div>
+                <div className="font-pixel text-[10px] text-amber-300">Ranked &amp; 13 หน่วย</div>
               </button>
 
               <button
@@ -1399,6 +1439,19 @@ export function MainLobbyScreen({
                 <PixelShieldIcon className="w-8 h-8" />
                 <div className="text-sm font-black text-amber-300">ป้องกันกำแพง</div>
                 <div className="font-pixel text-[10px] text-slate-400">หน่วยที่ 3</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowBattleModal(false);
+                  onOpenSpriteSandbox?.();
+                }}
+                className="pixel-slot hover:border-cyan-400 p-4 flex flex-col items-center text-center gap-2 cursor-pointer"
+              >
+                <PixelBoltIcon className="w-8 h-8" />
+                <div className="text-sm font-black text-cyan-300">จำลองต่อสู้ 2x4 Sprite</div>
+                <div className="font-pixel text-[10px] text-purple-300">Sword Slash &amp; Kido Cast</div>
               </button>
             </div>
           </div>

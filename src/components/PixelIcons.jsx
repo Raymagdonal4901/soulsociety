@@ -23,7 +23,14 @@ function JrpgItemSprite({ posX, posY, label, className = 'w-6 h-6' }) {
 }
 
 export function PixelCoinIcon({ className = 'w-5 h-5' }) {
-  return <JrpgItemSprite posX={26.5} posY={50.5} label="$SOUL" className={className} />;
+  return (
+    <img
+      src="/icons/soul_coin.png"
+      alt="$SOUL"
+      referrerPolicy="no-referrer"
+      className={`inline-block shrink-0 object-contain select-none pointer-events-none ${className}`}
+    />
+  );
 }
 
 export function PixelTicketIcon({ className = 'w-5 h-5' }) {
@@ -70,17 +77,71 @@ export function PixelBoltIcon({ className = 'w-5 h-5' }) {
 
 export function PixelToriiIcon({ className = 'w-6 h-6' }) {
   return (
-    <svg {...BASE_PROPS} className={className}>
-      <rect x="1" y="2" width="14" height="2" fill="#dc2626" />
-      <rect x="2" y="1" width="12" height="1" fill="#fbbf24" />
-      <rect x="2" y="5" width="12" height="2" fill="#b91c1c" />
-      <rect x="7" y="4" width="2" height="2" fill="#fbbf24" />
-      <rect x="3" y="4" width="2" height="11" fill="#991b1b" />
-      <rect x="11" y="4" width="2" height="11" fill="#991b1b" />
-      <rect x="2" y="14" width="4" height="1" fill="#451a03" />
-      <rect x="10" y="14" width="4" height="1" fill="#451a03" />
-      <rect x="6" y="8" width="4" height="6" fill="#22d3ee" opacity="0.7" />
-      <rect x="7" y="9" width="2" height="4" fill="#e0f2fe" />
+    <svg
+      viewBox="0 0 24 22"
+      shapeRendering="crispEdges"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      role="img"
+      aria-label="ประตูเซ็นไกมง"
+      className={`inline-block shrink-0 select-none ${className}`}
+    >
+      {/* Dark outline & curved slate tiled roof (Kasagi) */}
+      <rect x="0" y="1" width="4" height="1" fill="#1f1414" />
+      <rect x="20" y="1" width="4" height="1" fill="#1f1414" />
+      <rect x="0" y="2" width="24" height="2" fill="#1f1414" />
+      <rect x="1" y="2" width="3" height="1" fill="#64748b" />
+      <rect x="4" y="2" width="16" height="1" fill="#475569" />
+      <rect x="20" y="2" width="3" height="1" fill="#64748b" />
+      <rect x="1" y="3" width="22" height="1" fill="#334155" />
+      <rect x="2" y="4" width="20" height="1" fill="#1f1414" />
+
+      {/* Upper crimson crossbeam (Shimaki) */}
+      <rect x="3" y="5" width="18" height="2" fill="#1f1414" />
+      <rect x="4" y="5" width="16" height="1" fill="#ef4444" />
+      <rect x="4" y="6" width="16" height="1" fill="#b91c1c" />
+
+      {/* Upper pillar sections & golden center plaque */}
+      <rect x="4" y="7" width="4" height="2" fill="#1f1414" />
+      <rect x="5" y="7" width="1" height="2" fill="#ef4444" />
+      <rect x="6" y="7" width="1" height="2" fill="#b91c1c" />
+      <rect x="16" y="7" width="4" height="2" fill="#1f1414" />
+      <rect x="17" y="7" width="1" height="2" fill="#ef4444" />
+      <rect x="18" y="7" width="1" height="2" fill="#b91c1c" />
+
+      <rect x="10" y="6" width="4" height="4" fill="#1f1414" />
+      <rect x="11" y="6" width="1" height="3" fill="#fde047" />
+      <rect x="12" y="6" width="1" height="3" fill="#eab308" />
+
+      {/* Lower crossbeam (Nuki) */}
+      <rect x="2" y="9" width="20" height="3" fill="#1f1414" />
+      <rect x="3" y="10" width="18" height="1" fill="#dc2626" />
+      <rect x="5" y="10" width="2" height="1" fill="#ef4444" />
+      <rect x="17" y="10" width="2" height="1" fill="#ef4444" />
+      <rect x="10" y="9" width="4" height="1" fill="#b45309" />
+
+      {/* Vertical crimson pillars (Hashira) */}
+      <rect x="4" y="12" width="4" height="5" fill="#1f1414" />
+      <rect x="5" y="12" width="1" height="5" fill="#ef4444" />
+      <rect x="6" y="12" width="1" height="5" fill="#b91c1c" />
+
+      <rect x="16" y="12" width="4" height="5" fill="#1f1414" />
+      <rect x="17" y="12" width="1" height="5" fill="#ef4444" />
+      <rect x="18" y="12" width="1" height="5" fill="#b91c1c" />
+
+      {/* Dark slate stone bases (Kamebara) */}
+      <rect x="3" y="17" width="6" height="4" fill="#1f1414" />
+      <rect x="4" y="18" width="4" height="1" fill="#475569" />
+      <rect x="4" y="19" width="4" height="1" fill="#334155" />
+
+      <rect x="15" y="17" width="6" height="4" fill="#1f1414" />
+      <rect x="16" y="18" width="4" height="1" fill="#475569" />
+      <rect x="16" y="19" width="4" height="1" fill="#334155" />
+
+      {/* Glowing cyan/white Senkaimon portal doorway */}
+      <rect x="9" y="13" width="6" height="7" fill="#22d3ee" />
+      <rect x="10" y="14" width="4" height="5" fill="#67e8f9" />
+      <rect x="11" y="14" width="2" height="5" fill="#ffffff" />
     </svg>
   );
 }
