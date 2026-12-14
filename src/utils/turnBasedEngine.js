@@ -486,11 +486,11 @@ function buildHollowWave(
       stunTurns: 0,
     });
     return [
-      boss,
       makeGuard(1, 'กิลเลียนแนวหน้า', '/monsters/monster_24.png', 'ice', 'lightning', 0.14, 98),
       makeGuard(2, 'ฮอลโลว์เขี้ยวโลหิต', '/monsters/monster_31.png', 'fire', 'ice', 0.13, 102),
       makeGuard(3, 'อสูรเงาทมิฬ', '/monsters/monster_36.png', 'shadow', 'fire', 0.12, 95),
       makeGuard(4, 'ฮอลโลว์หุ้มเกราะ', '/monsters/monster_41.png', 'lightning', 'shadow', 0.13, 90),
+      boss,
     ];
   }
 
@@ -539,11 +539,11 @@ function buildHollowWave(
       stunTurns: 0,
     });
     return [
-      boss,
       makeHellGuard(1, 'ผู้พิทักษ์กูชานาดะ', '/monsters/monster_46.png', 'shadow', 'fire', 1850, 108),
       makeHellGuard(2, 'ฮอลโลว์เงามรณะ', '/monsters/monster_48.png', 'lightning', 'shadow', 1750, 112),
       makeHellGuard(3, 'ยมทูตอเวจีทมิฬ', '/monsters/monster_44.png', 'ice', 'lightning', 1680, 104),
       makeHellGuard(4, 'เพชฌฆาตนรก', '/monsters/monster_49.png', 'fire', 'ice', 1720, 100),
+      boss,
     ];
   }
 
@@ -637,7 +637,7 @@ function buildHollowWave(
         defDownTurns: 0,
         stunTurns: 0,
       };
-      return [zBoss, ...guardList];
+      return [...guardList, zBoss];
     }
 
     return guardList;
@@ -696,20 +696,20 @@ function buildHollowWave(
     };
 
     return [
-      boss,
       makeZoneGuard(1, 'ฮอลโลว์นักล่า', mIdx(0), 'fire', 'ice', 0.34, 8),
       makeZoneGuard(2, 'อสูรหน้ากากขาว', mIdx(1), 'shadow', 'lightning', 0.32, 11),
       makeZoneGuard(3, 'ฮอลโลว์เขี้ยวเงา', mIdx(2), 'ice', 'fire', 0.3, 5),
       makeZoneGuard(4, 'ปีศาจเรย์ชิคลั่ง', mIdx(3), 'lightning', 'shadow', 0.31, 2),
+      boss,
     ];
   }
 
   return [
-    makeZoneGuard(5, 'ฮอลโลว์จ่าฝูง', mIdx(4), ELEMENT_CYCLE[zoneStage % ELEMENT_CYCLE.length], weakForZone, 0.45, 9, 0.65),
     makeZoneGuard(1, 'ฮอลโลว์นักล่า', mIdx(0), 'fire', 'ice', 0.36, 8),
     makeZoneGuard(2, 'อสูรหน้ากากขาว', mIdx(1), 'shadow', 'lightning', 0.34, 11),
     makeZoneGuard(3, 'ฮอลโลว์เขี้ยวเงา', mIdx(2), 'ice', 'fire', 0.32, 5),
     makeZoneGuard(4, 'ปีศาจเรย์ชิคลั่ง', mIdx(3), 'lightning', 'shadow', 0.33, 2),
+    makeZoneGuard(5, 'ฮอลโลว์จ่าฝูง', mIdx(4), ELEMENT_CYCLE[zoneStage % ELEMENT_CYCLE.length], weakForZone, 0.45, 9, 0.65),
   ];
 }
 
@@ -1010,17 +1010,31 @@ export function initCombatSession({
     const element = inferUnitElement(u, w);
 
     return initializeBattleUnit({
+      id: u.sourceId ?? u.id,
       uid: `ally_${u.id}_${idx}`,
-      sourceId: u.id,
+      sourceId: u.sourceId ?? u.id,
+      templateId: u.templateId || u.id,
       name: u.name,
+      title: u.title,
       image: u.faction === 'arrancar' && (u.releaseStage ?? 1) >= 2 && u.release2Image ? u.release2Image : u.image,
       faction: u.faction,
+      isArrancar: Boolean(u.isArrancar || u.faction === 'arrancar'),
       rarity: u.rarity,
       rank: u.rarity,
       stars: RARITY_STARS[u.rarity] || 1,
       level: u.level || 1,
       squad: u.squad,
       roleLabel: inferRoleLabel(u),
+      affinity: u.affinity,
+      kidoType: u.kidoType,
+      skillName: u.skillName,
+      skillDesc: u.skillDesc,
+      specialSkill: u.specialSkill,
+      isVisored: Boolean(u.isVisored),
+      awakeningType: u.awakeningType,
+      awakening: u.awakening,
+      relayBonusGauge: u.relayBonusGauge,
+      crt: u.crt,
       element,
       resurreccionName: u.resurreccionName || null,
       isEnemy: false,

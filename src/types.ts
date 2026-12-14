@@ -470,3 +470,26 @@ export interface GameDatabaseSchema {
   kidoScrolls: Record<string, KidoScrollEntity>;
   energyBattles: Record<string, EnergyBattleRecord>;
 }
+
+// ============================================================================
+// 8. 1v1 Phase-Based Relay Fighter Schema & Math Functions
+// ============================================================================
+
+export type FighterRace = 'REAPER' | 'ARRANCAR';
+export type FighterAffinity = 'ZANJUTSU' | 'HOHO' | 'KIDO';
+export type FighterActionType = 'BASIC' | 'SKILL' | 'BANKAI';
+
+export interface Fighter {
+  id: string;
+  name: string;
+  race: 'REAPER' | 'ARRANCAR';
+  affinity: 'ZANJUTSU' | 'HOHO' | 'KIDO';
+  maxHp: number;
+  hp: number;
+  atk: number;
+  def: number;
+  spd: number;
+  bankaiGauge: number; // 0 - 100
+  isBankaiAwakened: boolean;
+}
+

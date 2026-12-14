@@ -1476,3 +1476,81 @@
     animation: none;
   }
 }
+
+/* 16-bit Dark Gold & Deep Purple Relay Arena Styles */
+.relay-ornate-plaque {
+  background: linear-gradient(180deg, #251c42 0%, #151026 55%, #0e0a1a 100%);
+  border: 2px solid #d4af37;
+  box-shadow:
+    0 0 0 2px #090612,
+    inset 0 1px 0 rgba(254, 240, 138, 0.4),
+    inset 0 0 16px rgba(139, 92, 246, 0.2),
+    0 8px 24px rgba(0, 0, 0, 0.78);
+}
+
+.relay-portrait-frame {
+  background: linear-gradient(180deg, #1d1536 0%, #100c1e 100%);
+  border: 2px solid #9e7f3a;
+  box-shadow:
+    0 0 0 1px #090612,
+    inset 0 1px 0 rgba(254, 240, 138, 0.22),
+    0 4px 10px rgba(0, 0, 0, 0.65);
+}
+
+.relay-portrait-active-gold {
+  border-color: #facc15;
+  box-shadow:
+    0 0 0 1px #090612,
+    0 0 16px rgba(250, 204, 21, 0.8),
+    inset 0 0 10px rgba(250, 204, 21, 0.35);
+}
+
+.relay-portrait-active-red {
+  border-color: #f43f5e;
+  box-shadow:
+    0 0 0 1px #090612,
+    0 0 16px rgba(244, 63, 94, 0.8),
+    inset 0 0 10px rgba(244, 63, 94, 0.35);
+}
+
+.relay-diamond-gold {
+  transform: perspective(360px) rotateX(64deg) rotateZ(45deg);
+  background: radial-gradient(circle, rgba(250, 204, 21, 0.22) 0%, rgba(250, 204, 21, 0.06) 72%, transparent 100%);
+  border: 3px solid #facc15;
+  box-shadow:
+    0 0 22px rgba(250, 204, 21, 0.75),
+    inset 0 0 16px rgba(250, 204, 21, 0.4);
+}
+
+.relay-diamond-red {
+  transform: perspective(360px) rotateX(64deg) rotateZ(45deg);
+  background: radial-gradient(circle, rgba(244, 63, 94, 0.24) 0%, rgba(244, 63, 94, 0.06) 72%, transparent 100%);
+  border: 3px solid #f43f5e;
+  box-shadow:
+    0 0 22px rgba(244, 63, 94, 0.75),
+    inset 0 0 16px rgba(244, 63, 94, 0.4);
+}
+
+@keyframes relayBeamSurge {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.15) scaleY(0.6);
+  }
+  20% {
+    opacity: 1;
+    transform: scaleX(1.02) scaleY(1.12);
+  }
+  75% {
+    opacity: 1;
+    transform: scaleX(1) scaleY(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.05) scaleY(0.4);
+  }
+}
+
+.animate-relay-beam {
+  animation: relayBeamSurge 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+

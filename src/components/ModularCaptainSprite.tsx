@@ -111,27 +111,6 @@ export function ModularCaptainSprite({
     preloadCaptainPoses(captainId);
   }, [captainId]);
 
-  // Drive 7-step Bankai animation for Captain #1 when active in Bankai pose
-  useEffect(() => {
-    if (captainId !== 1 || bankaiStepOverride !== null) return undefined;
-    const isBankaiActive =
-      isActiveActor &&
-      (actionType === 'bankai' || actionType === 'ultimate' || animStage === 'vfx' || animStage === 'impact');
-    if (!isBankaiActive) {
-      setBankaiStep(1);
-      return undefined;
-    }
-
-    let current = 1;
-    setBankaiStep(1);
-    const interval = setInterval(() => {
-      current = current >= 7 ? 1 : current + 1;
-      setBankaiStep(current);
-    }, 125); // ~8 FPS 7-step cycle
-
-    return () => clearInterval(interval);
-  }, [captainId, isActiveActor, actionType, animStage, bankaiStepOverride]);
-
   const activePose = resolveCaptainCombatPose({
     poseOverride,
     animStage,
@@ -140,6 +119,28 @@ export function ModularCaptainSprite({
     actionType,
     bankaiTurnsLeft: Number(unit?.bankaiTurnsLeft ?? 0),
   });
+
+  const isBankaiCycling =
+    captainId === 1 && bankaiStepOverride === null && activePose === 'bankai';
+
+  // Drive 7-step Bankai animation for Captain #1 when active in Bankai pose
+  useEffect(() => {
+    if (!isBankaiCycling) return undefined;
+
+    let step = 1;
+    const kickOff = setTimeout(() => {
+      setBankaiStep(1);
+    }, 0);
+    const interval = setInterval(() => {
+      step = step >= 7 ? 1 : step + 1;
+      setBankaiStep(step);
+    }, 125); // ~8 FPS 7-step cycle
+
+    return () => {
+      clearTimeout(kickOff);
+      clearInterval(interval);
+    };
+  }, [isBankaiCycling]);
 
   if (activePose === 'idle') {
     return (
@@ -160,11 +161,12 @@ export function ModularCaptainSprite({
     );
   }
 
-  const effectiveBankaiStep = bankaiStepOverride !== null ? bankaiStepOverride : bankaiStep;
-  const poseSrc =
-    captainId === 1 && activePose === 'bankai'
-      ? getCaptainPoseSrc(1, 'bankai', effectiveBankaiStep)
-      : getCaptainPoseSrc(captainId, activePose);
+  const effectiveBankaiStep =
+    bankaiStepOverride !== null ? bankaiStepOverride : isBankaiCycling ? bankaiStep : 1;
+  const isCaptainOneBankai = captainId === 1 && activePose === 'bankai';
+  const poseSrc = isCaptainOneBankai
+    ? getCaptainPoseSrc(1, 'bankai', effectiveBankaiStep)
+    : getCaptainPoseSrc(captainId, activePose);
 
   const flipAction = facing === 'left';
 
@@ -192,9 +194,9 @@ export function ModularCaptainSprite({
         alt={`${unit?.name || `Captain #${captainId}`} ${activePose}`}
         referrerPolicy="no-referrer"
         style={{
-          left: '-32%',
+          left: isCaptainOneBankai ? '-93.5%' : '-32%',
           top: '-45.5%',
-          width: '164%',
+          width: isCaptainOneBankai ? '287%' : '164%',
           height: '164%',
           filter:
             activePose === 'hit'

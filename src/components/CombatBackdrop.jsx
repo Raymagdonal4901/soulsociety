@@ -1,14 +1,23 @@
 import React from 'react';
 import { BATTLE_BACKDROPS } from '../data/combatSchema';
+import dojoNightCourtyardImg from '../assets/images/dojo_night_courtyard_1797176350510.jpg';
 
 /**
  * ฉากหลัง Pixel Art 2D Side-Scrolling แยกตามโซน (พื้นสนามรบเริ่มที่ 45% ลงไปด้านล่างเพื่อให้ยืนแบบ 2.5D ได้ครบทั้ง 2 แถว)
  */
-export function CombatBackdrop({ theme = 'seireitei', destroyed = false }) {
+export function CombatBackdrop({ theme = 'dojo_night', destroyed = false }) {
+  const isDojoNight = theme === 'dojo_night';
   const requestedCfg = BATTLE_BACKDROPS[theme];
   const hasZoneImage = Boolean(requestedCfg?.image);
   const activeTheme = hasZoneImage ? theme : destroyed ? 'hellgate' : theme || 'seireitei';
-  const cfg = BATTLE_BACKDROPS[activeTheme] || BATTLE_BACKDROPS.seireitei;
+  const cfg = isDojoNight
+    ? {
+        id: 'dojo_night',
+        label: 'Night Dojo Courtyard · Tatami Arena',
+        image: dojoNightCourtyardImg,
+        skyGradient: 'from-[#090616] via-[#150e2b] to-[#0b0714]',
+      }
+    : BATTLE_BACKDROPS[activeTheme] || BATTLE_BACKDROPS.seireitei;
 
   if (cfg.image) {
     return (
@@ -16,9 +25,12 @@ export function CombatBackdrop({ theme = 'seireitei', destroyed = false }) {
         <img
           src={cfg.image}
           alt={cfg.label}
-          className="absolute inset-0 w-full h-full object-cover object-[center_top] brightness-105 contrast-105"
+          referrerPolicy="no-referrer"
+          className={`absolute inset-0 w-full h-full object-cover ${
+            isDojoNight ? 'object-center brightness-100 contrast-105' : 'object-[center_top] brightness-105 contrast-105'
+          } [image-rendering:pixelated]`}
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-slate-950/25 via-transparent to-slate-950/20" />
+        <div className="absolute inset-0 bg-gradient-to-b from-slate-950/25 via-transparent to-slate-950/25" />
         {destroyed && (
           <div className="absolute inset-0 bg-gradient-to-t from-orange-600/40 via-rose-700/15 to-transparent animate-pulse" />
         )}

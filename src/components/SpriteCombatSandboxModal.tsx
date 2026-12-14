@@ -386,12 +386,22 @@ export function SpriteCombatSandboxModal({
   const afterimagesRef = useRef<CombatAfterimage[]>([]);
   const beamsRef = useRef<KidoBeamFx[]>([]);
   const particlesRef = useRef<ImpactParticle[]>([]);
+  const impactFxImgsRef = useRef<Partial<Record<number, HTMLImageElement>>>({});
+  const activeEnemyHitFxRef = useRef<{
+    step: number;
+    x: number;
+    y: number;
+    lifeMs: number;
+    maxLifeMs: number;
+    scale: number;
+  } | null>(null);
 
   const resetStageActors = useCallback(() => {
     abortRef.current?.abort();
     setIsBusy(false);
     setActiveFrameIndex(0);
     setActiveCaptainPose('idle');
+    setBankaiStepOverride(null);
     setActiveActionLabel('ยืนเตรียมพร้อม (Idle)');
 
     heroActorRef.current.x = HERO_HOME_X;
@@ -411,6 +421,7 @@ export function SpriteCombatSandboxModal({
     afterimagesRef.current = [];
     beamsRef.current = [];
     particlesRef.current = [];
+    activeEnemyHitFxRef.current = null;
   }, []);
 
   const handleSelectHollow = useCallback(
@@ -549,6 +560,16 @@ export function SpriteCombatSandboxModal({
     };
     bg.src = '/assets/aistudio/seireitei_courtyard_clean.jpg';
 
+    [1, 2, 3].forEach((stepNum) => {
+      const fxImg = new Image();
+      fxImg.onload = () => {
+        if (!cancelled) {
+          impactFxImgsRef.current[stepNum] = fxImg;
+        }
+      };
+      fxImg.src = `/sprites/impact_fx/hit_fx_${stepNum}.png`;
+    });
+
     return () => {
       cancelled = true;
       abortRef.current?.abort();
@@ -668,15 +689,19 @@ export function SpriteCombatSandboxModal({
         ghost.alpha -= dtMs * 0.0024;
         if (ghost.alpha <= 0.02) return false;
         if (mode === 'captains') {
+          const capPose = activeCaptainPoseRef.current;
+          const stepNum = bankaiStepOverrideRef.current;
           const capPoseImg =
-            captainPoseImgsRef.current[activeCaptainPoseRef.current] ||
-            captainPoseImgsRef.current.basic ||
-            captainPoseImgsRef.current.idle;
+            selectedCaptainRef.current.id === 1 && capPose === 'bankai' && stepNum !== null
+              ? captainPoseImgsRef.current[`bankai_step_${stepNum}`] || captainPoseImgsRef.current.bankai
+              : captainPoseImgsRef.current[capPose] ||
+                captainPoseImgsRef.current.basic ||
+                captainPoseImgsRef.current.idle;
           if (capPoseImg) {
             drawCaptainPoseFrame(
               ctx,
               capPoseImg,
-              activeCaptainPoseRef.current === 'idle' ? 'basic' : activeCaptainPoseRef.current,
+              capPose === 'idle' ? 'basic' : capPose,
               ghost.x,
               ghost.y,
               154,
@@ -743,6 +768,28 @@ export function SpriteCombatSandboxModal({
           }
         }
         ctx.restore();
+      }
+
+      // Draw 3-Step Enemy Hit Impact FX Overlay (Purple Lightning / Dragon Roar)
+      const activeFx = activeEnemyHitFxRef.current;
+      if (activeFx) {
+        activeFx.lifeMs -= dtMs;
+        if (activeFx.lifeMs <= 0) {
+          activeEnemyHitFxRef.current = null;
+        } else {
+          const fxImg = impactFxImgsRef.current[activeFx.step];
+          if (fxImg && fxImg.complete && fxImg.naturalWidth > 0) {
+            const progress = 1 - activeFx.lifeMs / activeFx.maxLifeMs;
+            const alpha = progress < 0.72 ? 1 : Math.max(0, (1 - progress) / 0.28);
+            const popScale = progress < 0.18 ? 0.72 + (progress / 0.18) * 0.38 : 1.08;
+            const drawSize = 186 * activeFx.scale * popScale;
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.translate(enemyDrawX, enemyDrawY - enemyDrawSize * 0.5);
+            ctx.drawImage(fxImg, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+            ctx.restore();
+          }
+        }
       }
 
       // Draw Enemy Overhead HP Bar on Canvas
@@ -1096,6 +1143,112 @@ export function SpriteCombatSandboxModal({
         return;
       }
 
+      // Captain #1: 7-Step Bankai Sequence + 3-Hit Combo Impact FX on Enemy
+      if (cap.id === 1 && pose === 'bankai') {
+        setActiveCaptainPose('bankai');
+        setActiveActionLabel('ปลดปล่อยสวัสดิกะ 7 สเตป (Bankai)');
+
+        // Step 1: Gather Reiatsu
+        setBankaiStepOverride(1);
+        setActionLog(`⚡ [1/7] ${cap.name} ปิดตารวบรวมแรงดันวิญญาณ...`);
+        if (!(await wait(140))) return;
+
+        // Step 2: Swirling Aura Wind-up
+        setBankaiStepOverride(2);
+        setActionLog(`⚡ [2/7] ${cap.name} ปลดผนึกดาบฟันวิญญาณ!`);
+        if (!(await wait(140))) return;
+
+        // Step 3: Burst Awakening + Dash Forward
+        setBankaiStepOverride(3);
+        setActionLog(`🔥 [3/7] ${cap.name} พุ่งชุนโปพร้อมจิตสังหารมังกรสายฟ้า!`);
+        const targetX = ENEMY_HOME_X - 165;
+        const dashSteps = 9;
+        for (let i = 1; i <= dashSteps; i += 1) {
+          const t = 1 - Math.pow(1 - i / dashSteps, 3);
+          hero.x = HERO_HOME_X + (targetX - HERO_HOME_X) * t;
+          if (i % 2 === 1) {
+            afterimagesRef.current.push({
+              id: `cghost_b_${i}_${performance.now()}`,
+              x: hero.x,
+              y: hero.y,
+              frameIndex: 0,
+              alpha: 0.42,
+            });
+          }
+          if (!(await wait(16))) return;
+        }
+
+        // Step 4: Summon Purple Thunder Dragon
+        setBankaiStepOverride(4);
+        playActionWebAudio('bankai', mutedRef.current);
+        setActionLog(`🐉 [4/7] อัญเชิญมังกรอัสนีม่วง! เตรียมฟาดฟัน 3 คอมโบ!`);
+        if (!(await wait(170))) return;
+
+        // Steps 5, 6, 7: 3-Hit Combo with Enemy Impact FX Steps 1, 2, 3
+        const comboHits = [
+          { step: 5, fxStep: 1, dmg: 420 + Math.floor(Math.random() * 45), scale: 0.92, duration: 220, tag: 'HIT 1!' },
+          { step: 6, fxStep: 2, dmg: 540 + Math.floor(Math.random() * 55), scale: 1.06, duration: 220, tag: 'HIT 2!' },
+          { step: 7, fxStep: 3, dmg: 880 + Math.floor(Math.random() * 90), scale: 1.24, duration: 360, tag: 'BANKAI FINISH!' },
+        ];
+
+        for (const hit of comboHits) {
+          setBankaiStepOverride(hit.step);
+          playActionWebAudio(hit.fxStep === 3 ? 'bankai' : 'SWORD', mutedRef.current);
+
+          enemy.hp = Math.max(0, enemy.hp - hit.dmg);
+          enemy.hitFlashTimerMs = hit.fxStep === 3 ? 280 : 180;
+          enemy.shakeTimerMs = hit.fxStep === 3 ? 340 : 200;
+          enemy.knockbackOffsetX = hit.fxStep === 3 ? 28 : 14;
+          setEnemyHp(enemy.hp);
+
+          activeEnemyHitFxRef.current = {
+            step: hit.fxStep,
+            x: enemy.x,
+            y: enemy.y,
+            lifeMs: hit.duration + 60,
+            maxLifeMs: hit.duration + 60,
+            scale: hit.scale,
+          };
+          spawnImpactBurst(enemy.x, enemy.y, hit.fxStep === 3 ? 'BANKAI' : 'KIDO');
+
+          floatingDamagesRef.current.push({
+            id: `dmg_b_${hit.step}_${performance.now()}`,
+            text: `${hit.tag} -${hit.dmg.toLocaleString()}`,
+            x: enemy.x + (hit.fxStep === 2 ? -18 : hit.fxStep === 1 ? 16 : 0),
+            y: enemy.y - (118 + hit.fxStep * 16),
+            vy: -1.9,
+            lifeMs: 920,
+            maxLifeMs: 920,
+            color: hit.fxStep === 3 ? '#fde047' : '#e879f9',
+            accentColor: hit.fxStep === 3 ? 'rgba(250,204,21,0.95)' : 'rgba(168,85,247,0.95)',
+            scale: hit.fxStep === 3 ? 1.18 : 0.94,
+          });
+
+          setActionLog(
+            `💥 [${hit.step}/7] คอมโบครั้งที่ ${hit.fxStep}/3 (${hit.tag}) สร้างความเสียหาย ${hit.dmg.toLocaleString()}!`
+          );
+          if (!(await wait(hit.duration))) return;
+        }
+
+        // Return to home tile
+        for (let i = 1; i <= dashSteps; i += 1) {
+          const t = i / dashSteps;
+          hero.x = targetX + (HERO_HOME_X - targetX) * t;
+          if (!(await wait(16))) return;
+        }
+
+        hero.x = HERO_HOME_X;
+        hero.y = HERO_HOME_Y;
+        if (!controller.signal.aborted) {
+          setBankaiStepOverride(null);
+          setActiveCaptainPose('idle');
+          setActiveActionLabel(CAPTAIN_POSE_LABELS.idle);
+          setIsBusy(false);
+        }
+        return;
+      }
+
+      setBankaiStepOverride(null);
       const isBankai = pose === 'bankai';
       const isSkill = pose === 'skill';
       const dmg = (isBankai ? 1480 : isSkill ? 960 : 540) + Math.floor(Math.random() * 90);
@@ -1543,11 +1696,11 @@ export function SpriteCombatSandboxModal({
 
         {/* Inspector Strip (5 Captain Poses OR 8 Reaper Frames) */}
         {unitMode === 'captains' ? (
-          <div className="rounded-xl bg-[#1b1530] border border-white/10 p-3 space-y-2">
+          <div className="rounded-xl bg-[#1b1530] border border-white/10 p-3 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-bold text-amber-200">
                 {selectedCaptain.id === 1
-                  ? 'ท่าเตรียมพร้อม, โจมตี, สกิล, สวัสดิกะทั้ง 7 สเตป & โดนกระเด็น (หัวหน้าหน่วย #01)'
+                  ? 'ท่าต่อสู้พื้นฐาน & ปลดปล่อยสวัสดิกะทั้ง 7 สเตป (หัวหน้าหน่วย #01)'
                   : `สไปรท์ทั้ง 5 ท่าของหัวหน้าหน่วย #${String(selectedCaptain.id).padStart(2, '0')} ${selectedCaptain.name}`}
               </span>
               <span className="text-slate-400 whitespace-nowrap">
@@ -1555,69 +1708,158 @@ export function SpriteCombatSandboxModal({
               </span>
             </div>
 
-            <div className={`grid grid-cols-2 ${selectedCaptain.id === 1 ? 'sm:grid-cols-3 md:grid-cols-6 lg:grid-cols-11' : 'sm:grid-cols-5'} gap-2`}>
-              {(selectedCaptain.id === 1 ? [
-                { key: 'idle', pose: 'idle' as CaptainPoseKey, step: null, label: 'ยืนเตรียมพร้อม (Idle)', src: getCaptainPoseSrc(1, 'idle') },
-                { key: 'basic', pose: 'basic' as CaptainPoseKey, step: null, label: 'ฟันดาบปกติ (Basic)', src: getCaptainPoseSrc(1, 'basic') },
-                { key: 'skill', pose: 'skill' as CaptainPoseKey, step: null, label: 'ท่าไม้ตาย (Skill)', src: getCaptainPoseSrc(1, 'skill') },
-                ...[1, 2, 3, 4, 5, 6, 7].map((s) => ({
-                  key: `bankai_step_${s}`,
-                  pose: 'bankai' as CaptainPoseKey,
-                  step: s,
-                  label: `สวัสดิกะ สเตป #${s} (Bankai Step ${s})`,
-                  src: getCaptainPoseSrc(1, 'bankai', s),
-                })),
-                { key: 'hit', pose: 'hit' as CaptainPoseKey, step: null, label: 'โดนโจมตีกระเด็น (Hit)', src: getCaptainPoseSrc(1, 'hit') },
-              ] : CAPTAIN_POSE_ORDER.map((pose) => ({
-                key: pose,
-                pose,
-                step: null,
-                label: CAPTAIN_POSE_LABELS[pose],
-                src: getCaptainPoseSrc(selectedCaptain.id, pose),
-              }))).map((item) => {
-                const isCurrent =
-                  activeCaptainPose === item.pose &&
-                  (item.step === null ? bankaiStepOverride === null : bankaiStepOverride === item.step);
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => {
-                      setActiveCaptainPose(item.pose);
-                      setBankaiStepOverride(item.step);
-                      setActiveActionLabel(item.label);
-                    }}
-                    className={`rounded-lg p-2 border flex items-center gap-2 text-left transition cursor-pointer ${
-                      isCurrent
-                        ? 'bg-[#2c214d] border-[#FACC15] shadow-[0_0_12px_rgba(250,204,21,0.45)]'
-                        : 'bg-[#141024] border-white/10 hover:border-[#FACC15]/50'
-                    }`}
-                  >
-                    <div className="w-12 h-12 rounded bg-[#0b0814] border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
-                      <img
-                        src={item.src}
-                        alt={item.key}
-                        className="w-11 h-11 object-contain [image-rendering:pixelated]"
-                        referrerPolicy="no-referrer"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div
-                        className={`text-[11px] font-black uppercase ${
-                          isCurrent ? 'text-[#FACC15]' : 'text-white'
-                        }`}
-                      >
-                        {item.pose === 'bankai' && item.step ? `Step #${item.step}` : item.pose}
+            {selectedCaptain.id === 1 ? (
+              <div className="space-y-3">
+                {/* 4 Base Combat Poses */}
+                <div>
+                  <div className="text-[11px] font-bold text-slate-300 mb-1.5 flex items-center justify-between">
+                    <span>4 ท่าต่อสู้พื้นฐาน (Base Combat Poses)</span>
+                    <span className="text-slate-400 text-[10px]">Idle · Basic · Skill · Hit</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      { key: 'idle', pose: 'idle' as CaptainPoseKey, label: 'ยืนเตรียมพร้อม (Idle)', src: getCaptainPoseSrc(1, 'idle') },
+                      { key: 'basic', pose: 'basic' as CaptainPoseKey, label: 'ฟันดาบปกติ (Basic)', src: getCaptainPoseSrc(1, 'basic') },
+                      { key: 'skill', pose: 'skill' as CaptainPoseKey, label: 'ท่าไม้ตาย (Skill)', src: getCaptainPoseSrc(1, 'skill') },
+                      { key: 'hit', pose: 'hit' as CaptainPoseKey, label: 'โดนโจมตี (Hit)', src: getCaptainPoseSrc(1, 'hit') },
+                    ].map((item) => {
+                      const isCurrent = activeCaptainPose === item.pose && bankaiStepOverride === null;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setActiveCaptainPose(item.pose);
+                            setBankaiStepOverride(null);
+                            setActiveActionLabel(item.label);
+                          }}
+                          className={`rounded-lg p-2 border flex items-center gap-2.5 text-left transition cursor-pointer ${
+                            isCurrent
+                              ? 'bg-[#2c214d] border-[#FACC15] shadow-[0_0_12px_rgba(250,204,21,0.45)]'
+                              : 'bg-[#141024] border-white/10 hover:border-[#FACC15]/50'
+                          }`}
+                        >
+                          <div className="w-11 h-11 rounded bg-[#0b0814] border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
+                            <img
+                              src={item.src}
+                              alt={item.key}
+                              className="w-10 h-10 object-contain [image-rendering:pixelated]"
+                              referrerPolicy="no-referrer"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className={`text-[11px] font-black uppercase ${isCurrent ? 'text-[#FACC15]' : 'text-white'}`}>
+                              {item.pose}
+                            </div>
+                            <div className="text-[10px] text-slate-300 truncate">{item.label}</div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 7 Bankai Steps */}
+                <div>
+                  <div className="text-[11px] font-bold text-amber-300 mb-1.5 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <Flame className="w-3.5 h-3.5 text-amber-400" />
+                      สวัสดิกะทั้ง 7 สเตป (Bankai 7 Steps)
+                    </span>
+                    <span className="text-amber-200/70 text-[10px]">คลิกเลือกดูแต่ละสเตปบนแคนวาส</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-1.5">
+                    {[
+                      { s: 1, name: 'สมาธิพลัง', label: '1. รวบรวมพลังวิญญาณ' },
+                      { s: 2, name: 'ปลดดาบ', label: '2. ปลดผนึกดาบฟันวิญญาณ' },
+                      { s: 3, name: 'ชุนโปพุ่ง', label: '3. พุ่งชุนโปอัสนี' },
+                      { s: 4, name: 'มังกรคำราม', label: '4. อัญเชิญมังกรสายฟ้า' },
+                      { s: 5, name: 'คอมโบ 1', label: '5. ฟันคลื่นอัสนี 1' },
+                      { s: 6, name: 'คอมโบ 2', label: '6. ฟันคลื่นอัสนี 2' },
+                      { s: 7, name: 'เผด็จศึก', label: '7. มังกรทะลวงเผด็จศึก' },
+                    ].map((st) => {
+                      const isCurrent = activeCaptainPose === 'bankai' && bankaiStepOverride === st.s;
+                      return (
+                        <button
+                          key={st.s}
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setActiveCaptainPose('bankai');
+                            setBankaiStepOverride(st.s);
+                            setActiveActionLabel(`สวัสดิกะ สเตป #${st.s}: ${st.label}`);
+                          }}
+                          className={`rounded-lg p-1.5 border flex flex-col items-center text-center transition cursor-pointer ${
+                            isCurrent
+                              ? 'bg-[#2c214d] border-[#FACC15] shadow-[0_0_14px_rgba(250,204,21,0.5)] scale-[1.02]'
+                              : 'bg-[#141024] border-white/10 hover:border-amber-400/50'
+                          }`}
+                        >
+                          <div className="w-12 h-12 rounded bg-[#0b0814] border border-white/10 overflow-hidden shrink-0 flex items-center justify-center mb-1">
+                            <img
+                              src={getCaptainPoseSrc(1, 'bankai', st.s)}
+                              alt={`Step ${st.s}`}
+                              className="w-11 h-11 object-contain [image-rendering:pixelated]"
+                              referrerPolicy="no-referrer"
+                            />
+                          </div>
+                          <div className="w-full">
+                            <div className={`text-[11px] font-black uppercase ${isCurrent ? 'text-[#FACC15]' : 'text-amber-200'}`}>
+                              Step #{st.s}
+                            </div>
+                            <div className="text-[9.5px] text-slate-300 truncate w-full px-0.5">{st.name}</div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {CAPTAIN_POSE_ORDER.map((pose) => {
+                  const isCurrent = activeCaptainPose === pose;
+                  return (
+                    <button
+                      key={pose}
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setActiveCaptainPose(pose);
+                        setActiveActionLabel(CAPTAIN_POSE_LABELS[pose]);
+                      }}
+                      className={`rounded-lg p-2 border flex items-center gap-2 text-left transition cursor-pointer ${
+                        isCurrent
+                          ? 'bg-[#2c214d] border-[#FACC15] shadow-[0_0_12px_rgba(250,204,21,0.45)]'
+                          : 'bg-[#141024] border-white/10 hover:border-[#FACC15]/50'
+                      }`}
+                    >
+                      <div className="w-12 h-12 rounded bg-[#0b0814] border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
+                        <img
+                          src={getCaptainPoseSrc(selectedCaptain.id, pose)}
+                          alt={pose}
+                          className="w-11 h-11 object-contain [image-rendering:pixelated]"
+                          referrerPolicy="no-referrer"
+                        />
                       </div>
-                      <div className="text-[10px] text-slate-300 truncate">
-                        {item.label}
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className={`text-[11px] font-black uppercase ${
+                            isCurrent ? 'text-[#FACC15]' : 'text-white'
+                          }`}
+                        >
+                          {pose}
+                        </div>
+                        <div className="text-[10px] text-slate-300 truncate">
+                          {CAPTAIN_POSE_LABELS[pose]}
+                        </div>
                       </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         ) : (
           <div className="rounded-xl bg-[#1b1530] border border-white/10 p-3 space-y-2">

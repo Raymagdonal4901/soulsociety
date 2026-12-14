@@ -100,6 +100,8 @@ export function MainLobbyScreen({
   setSquadIds,
   squadSlotIds = [null, null, null, null, null],
   setSquadSlotIds,
+  battleLineupIds = [],
+  setBattleLineupIds,
   onOpenInventoryModal,
   onOpenMarketplaceModal,
   onOpenArenaModal,
@@ -109,6 +111,8 @@ export function MainLobbyScreen({
   onRefillEnergy,
   onStartDailyBossBounty,
   zoneStars = {},
+  zoneSubProgress = {},
+  getTotalPower,
   onEnterZoneBattle,
   walletConnected = true,
   walletAddress = '0x7A4C8E21D9B03F9F2B',
@@ -145,7 +149,7 @@ export function MainLobbyScreen({
 
   const [animatedUnitId, setAnimatedUnitId] = useState(null);
   const [selectedZone, setSelectedZone] = useState(1);
-  const [selectedSubStage, setSelectedSubStage] = useState(10);
+  const [selectedSubStage, setSelectedSubStage] = useState(1);
   const [mapInitialBounty, setMapInitialBounty] = useState(false);
 
   const [luckyPhase, setLuckyPhase] = useState('picking'); // 'picking' | 'opening' | 'revealed'
@@ -628,8 +632,9 @@ export function MainLobbyScreen({
                 setMapInitialBounty(true);
                 setShowMapModal(true);
               } else if (onStartDailyBossBounty) {
+                const unlockedSub1 = Math.min(10, Math.max(0, Number(zoneSubProgress?.[1] || 0)) + 1);
                 setSelectedZone(1);
-                setSelectedSubStage(10);
+                setSelectedSubStage(unlockedSub1);
                 setMapInitialBounty(false);
                 setShowMapModal(true);
               } else {
@@ -1004,8 +1009,13 @@ export function MainLobbyScreen({
             type="button"
             onClick={() => {
               const nextUnlocked = Math.min(10, Math.max(1, (energyState?.highestClearedZone || 0) + 1));
+              const isZoneCleared = nextUnlocked <= (energyState?.highestClearedZone || 0);
+              const clearedSub = isZoneCleared
+                ? 10
+                : Math.max(0, Math.min(10, Number(zoneSubProgress?.[nextUnlocked] || 0)));
+              const nextSub = nextUnlocked <= 3 ? Math.min(10, clearedSub + 1) : 1;
               setSelectedZone(nextUnlocked);
-              setSelectedSubStage(nextUnlocked <= 3 ? 10 : 1);
+              setSelectedSubStage(nextSub);
               setMapInitialBounty(false);
               setShowMapModal(true);
             }}
@@ -1474,6 +1484,7 @@ export function MainLobbyScreen({
           onSelectSubStage={setSelectedSubStage}
           highestClearedZone={energyState?.highestClearedZone || 0}
           zoneStars={zoneStars}
+          zoneSubProgress={zoneSubProgress}
           energyState={energyState}
           energyError={energyError}
           energyActionLoading={energyActionLoading}
@@ -1482,6 +1493,10 @@ export function MainLobbyScreen({
           walletConnected={walletConnected}
           walletAddress={walletAddress}
           leadUnit={leaderUnit}
+          enrichedUnits={enrichedUnits}
+          battleLineupIds={battleLineupIds}
+          onUpdateBattleLineup={setBattleLineupIds}
+          getTotalPower={getTotalPower}
           initialDailyBossBounty={mapInitialBounty}
           onEnterBattle={onEnterZoneBattle}
         />

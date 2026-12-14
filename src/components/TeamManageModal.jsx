@@ -14,6 +14,12 @@ import {
   getMaskEvolutionStats,
   getUnitDisplayStats,
 } from '../utils/gameEconomy';
+import {
+  MAX_TEAM_COST,
+  calculateTeamCost,
+  getUnitRank,
+  getUnitTeamCost,
+} from '../utils/relayBattleEngine';
 
 const FILTER_TABS = [
   { id: 'all', label: 'ทั้งหมด' },
@@ -159,6 +165,9 @@ export function TeamManageModal({
     return sum + enginePower + Math.round(stats.hp * 0.35 + stats.def * 1.4 + stats.spd * 1.2);
   }, 0);
 
+  const totalTeamCost = calculateTeamCost(activeSquadUnits);
+  const isCostOverLimit = totalTeamCost > MAX_TEAM_COST;
+
   const synergy = calculateTeamSynergy(activeSquadUnits);
   const synergyText = synergy.active
     ? `${synergy.title} (+${Math.round((synergy.bossDamageMultiplier - 1) * 100)}% Boss DMG)`
@@ -241,11 +250,22 @@ export function TeamManageModal({
 
         {/* Header */}
         <div className="relative z-10 flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-[#1c1633] via-[#231D3B] to-[#1c1633] border-b border-[#FACC15]/60 shrink-0">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <PixelShieldIcon className="w-5 h-5 text-[#FACC15]" />
             <h3 className="text-sm sm:text-base font-black text-[#FACC15] tracking-wide">
               จัดทีม (สูงสุด 5 ตัว • {activeSquadUnits.length}/5)
             </h3>
+            <span
+              className={`px-2 py-0.5 rounded border text-[11px] font-black tabular-nums ${
+                isCostOverLimit
+                  ? 'bg-rose-950/90 border-rose-400 text-rose-200'
+                  : 'bg-[#141024] border-[#FACC15]/55 text-[#FACC15]'
+              }`}
+              title="Rank C=1, B=2, A=3, S=5"
+            >
+              Team Cost: {totalTeamCost} / {MAX_TEAM_COST}
+              {isCostOverLimit ? ' (เกินกำหนด)' : ''}
+            </span>
             {selectedSquadSlotIndex !== null && (
               <span className="px-2 py-0.5 rounded bg-cyan-950/90 border border-cyan-400 text-[10px] font-bold text-cyan-200">
                 กำลังเลือกใส่ช่องที่ {selectedSquadSlotIndex + 1} ({selectedSquadSlotIndex < 3 ? 'แนวหน้า' : 'แนวหลัง'})
@@ -331,15 +351,20 @@ export function TeamManageModal({
                             : 'border-[#FACC15]/75 hover:border-[#FACC15]'
                       }`}
                     >
-                      {/* Top row: Rank left, Row pill center, Remove button right */}
+                      {/* Top row: Rank + Cost left, Row pill center, Remove button right */}
                       <div className="w-full flex items-center justify-between gap-1">
-                        <span
-                          className={`px-1.5 py-0.5 rounded-[3px] border text-[9px] font-black leading-none ${getRankBadgeClass(
-                            slotUnit.rarity
-                          )}`}
-                        >
-                          {slotUnit.rarity}
-                        </span>
+                        <div className="flex items-center gap-0.5">
+                          <span
+                            className={`px-1 py-0.5 rounded-[3px] border text-[9px] font-black leading-none ${getRankBadgeClass(
+                              getUnitRank(slotUnit)
+                            )}`}
+                          >
+                            {getUnitRank(slotUnit)}
+                          </span>
+                          <span className="px-1 py-0.5 rounded-[3px] bg-[#141024] border border-[#FACC15]/45 text-[8px] font-black text-[#FACC15] leading-none tabular-nums">
+                            {getUnitTeamCost(slotUnit)}
+                          </span>
+                        </div>
                         <span
                           className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold leading-none ${
                             idx < 3
@@ -461,15 +486,20 @@ export function TeamManageModal({
                             : 'border-purple-500/30 hover:border-purple-300/70'
                       }`}
                     >
-                      {/* Top Row: Rank Badge (Left) + Meridian 7-Node Dots (Right) */}
+                      {/* Top Row: Rank + Cost Badge (Left) + Meridian 7-Node Dots (Right) */}
                       <div className="flex items-start justify-between gap-1">
-                        <span
-                          className={`px-1.5 py-0.5 rounded-[3px] border text-[10px] font-black leading-none ${getRankBadgeClass(
-                            u.rarity
-                          )}`}
-                        >
-                          {u.rarity}
-                        </span>
+                        <div className="flex items-center gap-1">
+                          <span
+                            className={`px-1.5 py-0.5 rounded-[3px] border text-[10px] font-black leading-none ${getRankBadgeClass(
+                              getUnitRank(u)
+                            )}`}
+                          >
+                            {getUnitRank(u)}
+                          </span>
+                          <span className="px-1 py-0.5 rounded-[3px] bg-[#141024] border border-[#FACC15]/45 text-[9px] font-black text-[#FACC15] leading-none tabular-nums">
+                            C{getUnitTeamCost(u)}
+                          </span>
+                        </div>
 
                         <div className="flex flex-col items-end gap-1">
                           <MeridianDots unlocked={stats.meridianLevel} total={7} size="sm" />

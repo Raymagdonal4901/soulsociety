@@ -15,6 +15,11 @@ import { rollUnifiedSummonBatch } from './data/rarityEffects';
 import { INITIAL_RESOURCES } from './data/economySchema';
 import { calculateTeamSynergy, computeEffectiveCombatPower } from './utils/gameEconomy';
 import { initCombatSession } from './utils/turnBasedEngine';
+import {
+  MAX_TEAM_COST,
+  calculateTeamCost,
+  createShowcaseRelaySession,
+} from './utils/relayBattleEngine';
 import { useRealtimeMarket } from './hooks/useRealtimeMarket';
 import { createDefaultKidoScrollInstance, getScrollUpgradeCost } from './utils/kidoScrolls';
 import { KidoScrollInventoryModal } from './components/KidoScrollInventoryModal';
@@ -75,6 +80,14 @@ export default function App() {
   const [zoneStars, setZoneStars] = useState(() => {
     try {
       const raw = localStorage.getItem('soul_reaper_zone_stars');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [zoneSubProgress, setZoneSubProgress] = useState(() => {
+    try {
+      const raw = localStorage.getItem('soul_reaper_zone_sub_progress');
       return raw ? JSON.parse(raw) : {};
     } catch {
       return {};
@@ -163,9 +176,10 @@ export default function App() {
     return {
       squadIds: ids,
       squadSlotIds: [null, ids[1] || null, ids[0] || null, ids[2] || null, null],
+      battleLineupIds: ids.slice(0, 5),
     };
   });
-  const { squadIds, squadSlotIds } = teamState;
+  const { squadIds, squadSlotIds, battleLineupIds } = teamState;
 
   const setSquadIds = useCallback((updater) => {
     setTeamState((prev) => {
@@ -182,9 +196,16 @@ export default function App() {
           placed.add(id);
         }
       }
+      const prevLineup = (prev.battleLineupIds || []).filter((id) => squadSet.has(id));
+      const lineupSet = new Set(prevLineup);
+      const nextLineup = [
+        ...prevLineup,
+        ...nextIds.filter((id) => !lineupSet.has(id)),
+      ].slice(0, 5);
       return {
         squadIds: nextIds,
         squadSlotIds: nextSlots,
+        battleLineupIds: nextLineup,
       };
     });
   }, []);
@@ -198,6 +219,31 @@ export default function App() {
       };
     });
   }, []);
+
+  const setBattleLineupIds = useCallback((updater) => {
+    setTeamState((prev) => {
+      const rawNext = typeof updater === 'function' ? updater(prev.battleLineupIds || prev.squadIds) : updater;
+      const cleanLineup = Array.from(new Set((rawNext || []).filter(Boolean))).slice(0, 5);
+      const lineupSet = new Set(cleanLineup);
+      const nextSlots = [...prev.squadSlotIds].map((id) => (id && lineupSet.has(id) ? id : null));
+      const placed = new Set(nextSlots.filter(Boolean));
+      const preferredOrder = [2, 1, 3, 0, 4];
+      for (const id of cleanLineup) {
+        if (placed.has(id)) continue;
+        const emptyIdx = preferredOrder.find((slotIdx) => nextSlots[slotIdx] === null);
+        if (emptyIdx !== undefined) {
+          nextSlots[emptyIdx] = id;
+          placed.add(id);
+        }
+      }
+      return {
+        squadIds: cleanLineup,
+        squadSlotIds: nextSlots,
+        battleLineupIds: cleanLineup,
+      };
+    });
+  }, []);
+
   const [currentView, setCurrentView] = useState('hub'); // 'hub', 'combat', 'gacha', 'patrol'
   
   // Patrol state
@@ -628,7 +674,7 @@ export default function App() {
               nextRefillCostSoul: prev.nextRefillCost ?? 30,
               dailyResetAt: prev.dailyResetAt || getNextDailyResetUtcPlus7(Date.now()),
               dailyBossBountyClaimed: Boolean(prev.dailyBossBountyClaimed),
-              highestClearedZone: prev.highestClearedZone || 1,
+              highestClearedZone: prev.highestClearedZone || 0,
             },
             rarities,
             Date.now()
@@ -907,6 +953,20 @@ export default function App() {
           }
           return next;
         });
+
+        setZoneSubProgress((prev) => {
+          const z = activeBattle.zoneStage;
+          const prevCleared = prev[z] || 0;
+          const nextCleared = Math.max(prevCleared, Math.min(10, subStage));
+          if (nextCleared === prevCleared) return prev;
+          const next = { ...prev, [z]: nextCleared };
+          try {
+            localStorage.setItem('soul_reaper_zone_sub_progress', JSON.stringify(next));
+          } catch {
+            // ignore storage errors
+          }
+          return next;
+        });
       }
 
       if (!activeBattle.isLocal) {
@@ -991,13 +1051,42 @@ export default function App() {
 
   const handleEnterZoneBattle = async ({
     zoneStage = 1,
-    subStage = 10,
+    subStage = 1,
     dailyBossBounty = false,
+    lineupIds = null,
   }) => {
     const normalizedZone = Math.max(1, Math.min(10, Math.floor(Number(zoneStage) || 1)));
+    const normalizedSub = normalizedZone <= 3
+      ? Math.max(1, Math.min(10, Math.floor(Number(subStage) || 1)))
+      : 1;
     const unlockedMax = Math.min(10, (energyState?.highestClearedZone || 0) + 1);
     if (normalizedZone > unlockedMax) {
       return { ok: false, error: `ต้องผ่านด่านบอสของโซน ${normalizedZone - 1} ก่อน` };
+    }
+    if (normalizedZone <= 3 && !dailyBossBounty && normalizedZone > (energyState?.highestClearedZone || 0)) {
+      const unlockedMaxSub = Math.min(10, (zoneSubProgress[normalizedZone] || 0) + 1);
+      if (normalizedSub > unlockedMaxSub) {
+        return { ok: false, error: `ต้องผ่านด่าน ${normalizedZone}-${normalizedSub - 1} ก่อนจึงจะปลดล็อกด่านนี้ได้` };
+      }
+    }
+
+    const previewPreferredIds = Array.isArray(lineupIds) && lineupIds.length > 0
+      ? lineupIds
+      : (battleLineupIds && battleLineupIds.length > 0 ? battleLineupIds : squadIds);
+    const previewOrdered = previewPreferredIds
+      .map((id) =>
+        allUnits.find((u) => ((u.instanceId && u.instanceId === id) || u.id === id) && !u.isStaked)
+      )
+      .filter(Boolean);
+    const previewAllies = previewOrdered.length > 0
+      ? previewOrdered
+      : allUnits.filter((u) => !u.isStaked).slice(0, 5);
+    const previewCost = calculateTeamCost(previewAllies);
+    if (previewCost > MAX_TEAM_COST) {
+      return {
+        ok: false,
+        error: `ค่า Cost ทีมเกินกำหนด (${previewCost}/${MAX_TEAM_COST}) กรุณาปรับทีมให้ไม่เกิน ${MAX_TEAM_COST}`,
+      };
     }
 
     const energyCost = getStageEnergyCost(normalizedZone, dailyBossBounty);
@@ -1034,7 +1123,7 @@ export default function App() {
         playerId: energyPlayerId,
         unitRarities: rarities,
         zoneStage: normalizedZone,
-        subStage,
+        subStage: normalizedSub,
         dailyBossBounty,
       });
       if (res?.state) {
@@ -1047,7 +1136,7 @@ export default function App() {
       activeEnergyBattleRef.current = {
         battleId: res.battleId,
         zoneStage: normalizedZone,
-        subStage,
+        subStage: normalizedSub,
         energyCost: res.energyCost ?? energyCost,
         dailyBossBounty,
         isLocal: false,
@@ -1082,7 +1171,7 @@ export default function App() {
       activeEnergyBattleRef.current = {
         battleId: `local_battle_${now}`,
         zoneStage: normalizedZone,
-        subStage,
+        subStage: normalizedSub,
         energyCost,
         dailyBossBounty,
         isLocal: true,
@@ -1090,13 +1179,23 @@ export default function App() {
     }
 
     setActiveBuildingId(null);
-    const activeSquadUnits = allUnits.filter((u) => squadIds.includes(u.instanceId) && !u.isStaked);
-    const selectedAllies = activeSquadUnits.length > 0 ? activeSquadUnits : allUnits.slice(0, 5);
+    const preferredIds = Array.isArray(lineupIds) && lineupIds.length > 0
+      ? lineupIds
+      : (battleLineupIds && battleLineupIds.length > 0 ? battleLineupIds : squadIds);
+    const orderedUnits = preferredIds
+      .map((id) =>
+        allUnits.find((u) => ((u.instanceId && u.instanceId === id) || u.id === id) && !u.isStaked)
+      )
+      .filter(Boolean);
+    const selectedAllies = orderedUnits.length > 0
+      ? orderedUnits
+      : allUnits.filter((u) => !u.isStaked).slice(0, 5);
+
     const combatState = initCombatSession({
       teamUnits: selectedAllies,
       encounterType: 'zone',
       zoneStage: normalizedZone,
-      subStage,
+      subStage: normalizedSub,
       isDailyBossBounty: dailyBossBounty,
       getTotalPower,
       synergy: calculateTeamSynergy(selectedAllies),
@@ -1109,8 +1208,15 @@ export default function App() {
 
   const handleStartTurnBasedCombat = (zoneOrType = 1, maybeStage = null, subStage = 1) => {
     setActiveBuildingId(null);
-    const activeSquadUnits = allUnits.filter(u => squadIds.includes(u.instanceId) && !u.isStaked);
-    const selectedAllies = activeSquadUnits.length > 0 ? activeSquadUnits : allUnits.slice(0, 5);
+    const preferredIds = battleLineupIds && battleLineupIds.length > 0 ? battleLineupIds : squadIds;
+    const orderedUnits = preferredIds
+      .map((id) =>
+        allUnits.find((u) => ((u.instanceId && u.instanceId === id) || u.id === id) && !u.isStaked)
+      )
+      .filter(Boolean);
+    const selectedAllies = orderedUnits.length > 0
+      ? orderedUnits
+      : allUnits.filter((u) => !u.isStaked).slice(0, 5);
 
     const isTypeCall = typeof zoneOrType === 'string';
     const encounterType = isTypeCall ? zoneOrType : 'zone';
@@ -1163,8 +1269,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
-      {/* Top Header Bar for non-hub views */}
-      {currentView !== 'hub' && (
+      {/* Top Header Bar for non-hub/non-combat views */}
+      {currentView !== 'hub' && currentView !== 'combat' && (
         <header className="pixel-frame-dark px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-40">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 pixel-slot-active flex items-center justify-center shrink-0">
@@ -1260,6 +1366,8 @@ export default function App() {
             setSquadIds={setSquadIds}
             squadSlotIds={squadSlotIds}
             setSquadSlotIds={setSquadSlotIds}
+            battleLineupIds={battleLineupIds}
+            setBattleLineupIds={setBattleLineupIds}
             kidoInventory={kidoInventory}
             setKidoInventory={setKidoInventory}
             onEquipKidoScroll={handleEquipKidoScroll}
@@ -1274,6 +1382,8 @@ export default function App() {
             onRefillEnergy={handleRefillEnergy}
             onStartDailyBossBounty={handleStartDailyBossBounty}
             zoneStars={zoneStars}
+            zoneSubProgress={zoneSubProgress}
+            getTotalPower={getTotalPower}
             onEnterZoneBattle={handleEnterZoneBattle}
             walletConnected={walletConnected}
             walletAddress={walletAddress}
@@ -1335,137 +1445,119 @@ export default function App() {
         )}
 
         {currentView === 'combat' && combatInitialState && (
-          <TacticalCombatArena
-            key={combatInitialState.sessionId || combatInitialState.zoneStage || 1}
-            initialState={combatInitialState}
-            energyCost={
-              combatInitialState.isDemo
-                ? 0
-                : getStageEnergyCost(
-                    combatInitialState.zoneStage || 1,
-                    Boolean(combatInitialState.isDailyBossBounty)
-                  )
-            }
-            currentEnergy={energyState?.energy ?? 0}
-            maxEnergy={energyState?.maxEnergy ?? 20}
-            onRefillEnergy={handleRefillEnergy}
-            onSettleBattleRewards={(settledCombat) => {
-              const sid = settledCombat?.sessionId;
-              if (sid && settledCombatSessionsRef.current.has(sid)) return;
-              if (sid) settledCombatSessionsRef.current.add(sid);
-              const outcome = settledCombat?.phase === 'DEFEAT' ? 'defeat' : 'victory';
-              if (!settledCombat?.isDemo && settledCombat?.totalLoot) {
-                applyCombatLootToInventory(settledCombat.totalLoot);
-              }
-              resolveActiveEnergyBattle(outcome, settledCombat);
-            }}
-            onExitWithoutClaim={() => {
-              resolveActiveEnergyBattle('abandon', combatInitialState);
-              setCurrentView('hub');
-            }}
-            onAdvanceNextStage={(clearedCombat, options = {}) => {
-              const clearedStage = clearedCombat?.zoneStage || 1;
-              const clearedSub = clearedCombat?.subStage || 1;
-              const hasBoss = Boolean(
-                (clearedCombat?.enemies || []).some((e) => e.isBoss) || clearedCombat?.enemy?.isBoss
-              );
-              const isSubStageContinuing =
-                clearedStage >= 1 &&
-                clearedStage <= 3 &&
-                clearedSub < 10 &&
-                !hasBoss &&
-                !options?.claimBeforeAdvance;
-
-              if (options?.claimBeforeAdvance && !clearedCombat?.alreadySettled) {
-                const sid = clearedCombat?.sessionId;
-                if (!sid || !settledCombatSessionsRef.current.has(sid)) {
+          <div className="w-full min-h-screen bg-[#06040c] flex items-center justify-center p-0 sm:p-2">
+            <div className="w-full max-w-[1440px] aspect-video max-h-[98vh] min-h-[580px] shadow-[0_0_50px_rgba(0,0,0,0.95)] sm:rounded-xl overflow-hidden">
+              <TacticalCombatArena
+                key={combatInitialState.sessionId || combatInitialState.zoneStage || 1}
+                initialState={combatInitialState}
+                energyCost={
+                  combatInitialState.isDemo
+                    ? 0
+                    : getStageEnergyCost(
+                        combatInitialState.zoneStage || 1,
+                        Boolean(combatInitialState.isDailyBossBounty)
+                      )
+                }
+                currentEnergy={energyState?.energy ?? 0}
+                maxEnergy={energyState?.maxEnergy ?? 20}
+                onRefillEnergy={handleRefillEnergy}
+                onSettleBattleRewards={(settledCombat) => {
+                  const sid = settledCombat?.sessionId;
+                  if (sid && settledCombatSessionsRef.current.has(sid)) return;
                   if (sid) settledCombatSessionsRef.current.add(sid);
-                  applyCombatLootToInventory(clearedCombat?.totalLoot);
-                }
-              }
+                  const outcome = settledCombat?.phase === 'DEFEAT' ? 'defeat' : 'victory';
+                  if (!settledCombat?.isDemo && settledCombat?.totalLoot) {
+                    applyCombatLootToInventory(settledCombat.totalLoot);
+                  }
+                  resolveActiveEnergyBattle(outcome, settledCombat);
+                }}
+                onExitWithoutClaim={() => {
+                  resolveActiveEnergyBattle('abandon', combatInitialState);
+                  setCurrentView('hub');
+                }}
+                onAdvanceNextStage={async (clearedCombat, options = {}) => {
+                  const clearedStage = clearedCombat?.zoneStage || 1;
+                  const clearedSub = clearedCombat?.subStage || 1;
+                  const hasBoss = Boolean(
+                    (clearedCombat?.enemies || []).some((e) => e.isBoss) || clearedCombat?.enemy?.isBoss
+                  );
+                  const isSubStageContinuing =
+                    clearedStage >= 1 &&
+                    clearedStage <= 3 &&
+                    clearedSub < 10 &&
+                    !hasBoss &&
+                    !options?.claimBeforeAdvance;
 
-              const nextStage = isSubStageContinuing ? clearedStage : clearedStage + 1;
-              const nextSubStage = isSubStageContinuing ? clearedSub + 1 : 1;
+                  if (options?.claimBeforeAdvance && !clearedCombat?.alreadySettled) {
+                    const sid = clearedCombat?.sessionId;
+                    if (!sid || !settledCombatSessionsRef.current.has(sid)) {
+                      if (sid) settledCombatSessionsRef.current.add(sid);
+                      applyCombatLootToInventory(clearedCombat?.totalLoot);
+                    }
+                  }
 
-              if (!isSubStageContinuing) {
-                resolveActiveEnergyBattle('victory', clearedCombat);
-                handleEnterZoneBattle({
-                  zoneStage: Math.min(10, nextStage),
-                  subStage: nextStage <= 3 ? 10 : 1,
-                  dailyBossBounty: false,
-                });
-                return;
-              }
+                  const nextStage = isSubStageContinuing ? clearedStage : Math.min(10, clearedStage + 1);
+                  const nextSubStage = isSubStageContinuing ? clearedSub + 1 : 1;
 
-              const usedZone1Ids = isSubStageContinuing ? (clearedCombat?.usedZone1Ids || []) : [];
-              const carriedLoot = isSubStageContinuing ? clearedCombat?.totalLoot : null;
+                  const result = await handleEnterZoneBattle({
+                    zoneStage: nextStage,
+                    subStage: nextSubStage,
+                    dailyBossBounty: false,
+                  });
+                  if (result && result.ok === false) {
+                    setMarketToast(result.error || 'ไม่สามารถเข้าสู่ด่านถัดไปได้');
+                    setCurrentView('hub');
+                  }
+                }}
+                onCompleteCombat={(finalCombat) => {
+                  const sid = finalCombat?.sessionId;
+                  const alreadyDone =
+                    Boolean(finalCombat?.alreadySettled) ||
+                    Boolean(sid && settledCombatSessionsRef.current.has(sid));
+                  if (!alreadyDone) {
+                    if (sid) settledCombatSessionsRef.current.add(sid);
+                    const outcome = finalCombat?.phase === 'DEFEAT' ? 'defeat' : 'victory';
+                    if (!finalCombat?.isDemo && finalCombat?.totalLoot) {
+                      applyCombatLootToInventory(finalCombat.totalLoot);
+                    }
+                    resolveActiveEnergyBattle(outcome, finalCombat);
+                  }
+                  setCurrentView('hub');
+                }}
+                onRestartDemo={async (endedCombat) => {
+                  const sid = endedCombat?.sessionId;
+                  const alreadyDone =
+                    Boolean(endedCombat?.alreadySettled) ||
+                    Boolean(sid && settledCombatSessionsRef.current.has(sid));
+                  if (!alreadyDone) {
+                    if (sid) settledCombatSessionsRef.current.add(sid);
+                    const outcome = endedCombat?.phase === 'DEFEAT' ? 'defeat' : 'victory';
+                    if (!endedCombat?.isDemo && endedCombat?.totalLoot) {
+                      applyCombatLootToInventory(endedCombat.totalLoot);
+                    }
+                    await resolveActiveEnergyBattle(outcome, endedCombat);
+                  }
 
-              const activeSquadUnits = allUnits.filter(u => squadIds.includes(u.instanceId) && !u.isStaked);
-              const selectedAllies = activeSquadUnits.length > 0 ? activeSquadUnits : allUnits.slice(0, 5);
-              const nextCombatState = initCombatSession({
-                teamUnits: selectedAllies,
-                encounterType: clearedCombat?.encounterType || 'zone',
-                zoneStage: nextStage,
-                subStage: nextSubStage,
-                usedZone1Ids,
-                carriedLoot,
-                speedMult: clearedCombat?.speedMult || 1,
-                getTotalPower,
-                synergy: calculateTeamSynergy(selectedAllies),
-              });
-              setCombatInitialState(nextCombatState);
-            }}
-            onCompleteCombat={(finalCombat) => {
-              const sid = finalCombat?.sessionId;
-              const alreadyDone =
-                Boolean(finalCombat?.alreadySettled) ||
-                Boolean(sid && settledCombatSessionsRef.current.has(sid));
-              if (!alreadyDone) {
-                if (sid) settledCombatSessionsRef.current.add(sid);
-                const outcome = finalCombat?.phase === 'DEFEAT' ? 'defeat' : 'victory';
-                if (!finalCombat?.isDemo && finalCombat?.totalLoot) {
-                  applyCombatLootToInventory(finalCombat.totalLoot);
-                }
-                resolveActiveEnergyBattle(outcome, finalCombat);
-              }
-              setCurrentView('hub');
-            }}
-            onRestartDemo={async (endedCombat) => {
-              const sid = endedCombat?.sessionId;
-              const alreadyDone =
-                Boolean(endedCombat?.alreadySettled) ||
-                Boolean(sid && settledCombatSessionsRef.current.has(sid));
-              if (!alreadyDone) {
-                if (sid) settledCombatSessionsRef.current.add(sid);
-                const outcome = endedCombat?.phase === 'DEFEAT' ? 'defeat' : 'victory';
-                if (!endedCombat?.isDemo && endedCombat?.totalLoot) {
-                  applyCombatLootToInventory(endedCombat.totalLoot);
-                }
-                await resolveActiveEnergyBattle(outcome, endedCombat);
-              }
+                  if (endedCombat?.isDemo) {
+                    setCombatInitialState(createShowcaseRelaySession());
+                    return { ok: true };
+                  }
 
-              if (endedCombat?.isDemo) {
-                handleStartTurnBasedCombat(
-                  combatInitialState.encounterType || 'zone',
-                  combatInitialState.zoneStage || 1,
-                  combatInitialState.subStage || 1
-                );
-                return { ok: true };
-              }
-
-              const targetZone = endedCombat?.zoneStage || combatInitialState.zoneStage || 1;
-              const targetSub =
-                endedCombat?.subStage || combatInitialState.subStage || (targetZone <= 3 ? 10 : 1);
-              const keepBounty = Boolean(
-                endedCombat?.isDailyBossBounty && endedCombat?.phase !== 'VICTORY'
-              );
-              return handleEnterZoneBattle({
-                zoneStage: targetZone,
-                subStage: targetSub,
-                dailyBossBounty: keepBounty,
-              });
-            }}
-          />
+                  const targetZone = endedCombat?.zoneStage || combatInitialState.zoneStage || 1;
+                  const targetSub =
+                    endedCombat?.subStage || combatInitialState.subStage || (targetZone <= 3 ? 10 : 1);
+                  const keepBounty = Boolean(
+                    endedCombat?.isDailyBossBounty && endedCombat?.phase !== 'VICTORY'
+                  );
+                  return handleEnterZoneBattle({
+                    zoneStage: targetZone,
+                    subStage: targetSub,
+                    dailyBossBounty: keepBounty,
+                  });
+                }}
+              />
+            </div>
+          </div>
         )}
 
         {currentView === 'gacha' && (

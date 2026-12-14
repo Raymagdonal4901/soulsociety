@@ -736,6 +736,18 @@ const RAW_REAPER_POOL = [
   },
 ];
 
+export const VISORED_REAPER_IDS = new Set([1, 7, 13, 14, 16, 22, 25, 32, 38, 39]);
+
 export const REAPER_POOL = ensureUniqueRarityStatLines(
-  RAW_REAPER_POOL.map((unit) => localizeCharacter(applyRarityStatVariation(unit)))
+  RAW_REAPER_POOL.map((unit) => {
+    const isVisored = VISORED_REAPER_IDS.has(unit.id);
+    return localizeCharacter(
+      applyRarityStatVariation({
+        ...unit,
+        isVisored,
+        awakeningType: isVisored ? 'HOLLOW_MASK' : 'NONE',
+      })
+    );
+  })
 );
+
