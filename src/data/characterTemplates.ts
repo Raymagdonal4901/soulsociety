@@ -49,7 +49,7 @@ export const UPDATED_ROSTER: CharacterTemplate[] = [
       name: 'วิถีพันธนาการที่ 61: ริคุโจโคโร',
       cooldown: 2,
       multiplier: 1.35,
-      kidoEffect: 'BIND_SLOW', // ลด SPD ศัตรู 30% และลดเกราะ 15% (2 เทิร์น)
+      kidoEffect: 'BIND_SLOW', // พันธนาการศัตรูไม่ให้ขยับ/โจมตี 2 เทิร์น พร้อมลด SPD 30% และ DEF 15% (2 เทิร์น)
       effectValue: 0.30,
     },
     awakening: {

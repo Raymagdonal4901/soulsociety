@@ -1,6 +1,7 @@
 // พูลดาบฟันวิญญาณประจำตัว 15 หัวหน้าหน่วย (ตรงคู่กับ CHARACTER_POOL #01–#15)
 // ระดับ 1 (พื้นฐาน) -> ระดับ 2 (ปลดปล่อยเอฟเฟคธาตุ) -> ระดับ 3 (ดาบเปลวเพลิงปลดปล่อยวิญญาณ + จิตวิญญาณด้านหลังตัวละคร)
 import { getThaiCharacterName } from './thaiCharacterNames';
+import { REAPER_POOL } from './reapers';
 
 export const WEAPON_RARITY_WEIGHTS = [
   { rarity: 'Common', weight: 46, color: 'text-emerald-300 border-emerald-500' },
@@ -586,8 +587,44 @@ export const ARRANCAR_WEAPON_POOL = RAW_ARRANCAR_WEAPONS.map(
   }
 );
 
+export const REAPER_WEAPON_POOL = REAPER_POOL.map((reaper) => {
+  const pad = String(reaper.id).padStart(2, '0');
+  const iconPad = String(((reaper.id - 1) % 15) + 1).padStart(2, '0');
+  const isRankB = String(reaper.rarity || 'C').toUpperCase() === 'B';
+  return {
+    id: 200 + reaper.id,
+    signatureOwnerFaction: 'reaper',
+    signatureOwnerId: reaper.id,
+    signatureOwnerNameEn: reaper.nameEn || reaper.name,
+    signatureOwnerName: reaper.name,
+    name: `ดาบประจำตัว ${reaper.name}`,
+    evolvedName: `ชิไค • ${reaper.name}`,
+    stage3Name: `ปลดปล่อยวิญญาณ • ${reaper.name}`,
+    spiritName: `จิตวิญญาณดาบ • ${reaper.name}`,
+    bonusAtk: isRankB ? 34 : 24,
+    rarity: isRankB ? 'Rare' : 'Common',
+    size: 'กลาง',
+    evolvedSize: 'ใหญ่',
+    stage3Size: 'ใหญ่',
+    dual: false,
+    effectColor: isRankB ? '#38bdf8' : '#a855f7',
+    effectName: 'คมดาบวิญญาณประจำตัว',
+    skillName: reaper.skillName || 'ฟันดาบวิญญาณ',
+    skillMultiplier: isRankB ? 1.85 : 1.6,
+    stage3SkillMultiplier: isRankB ? 2.4 : 2.1,
+    skillDesc: `อาวุธประจำตัวเฉพาะของ ${reaper.name} (${reaper.squad || 'ยมทูต'})`,
+    isReaperSignature: true,
+    armedSpriteSrc: `/sprites/reaper_armed/reaper_${pad}.png`,
+    image: `/weapons/weapon_${iconPad}.png`,
+    evolvedImage: `/weapons/weapon_${iconPad}_v2.png`,
+    stage3Image: `/weapons/weapon_${iconPad}_v3.png`,
+    handV3Image: `/weapons/weapon_${iconPad}_hand_v3.png`,
+    spiritImage: null,
+  };
+});
+
 export const ALL_WEAPONS_MAP = Object.fromEntries(
-  [...WEAPON_POOL, ...ARRANCAR_WEAPON_POOL].map((item) => [item.id, item])
+  [...WEAPON_POOL, ...ARRANCAR_WEAPON_POOL, ...REAPER_WEAPON_POOL].map((item) => [item.id, item])
 );
 
 const ARRANCAR_CLAW_TOP_IDS = new Set([10, 29, 33, 35]);
@@ -930,12 +967,59 @@ export function resolveWeaponDisplay(weapon, forceStage, unit = null) {
   };
 }
 
-// ตรวจสอบว่าตัวละครถืออาวุธประจำตัวตรงสายหรือไม่ (หัวหน้าหน่วย #01–#15 หรือ อารันคาร์ #01–#50)
+// ตรวจสอบว่าตัวละครถืออาวุธประจำตัวตรงสายหรือไม่ (ยมทูต #01–#50, หัวหน้าหน่วย #01–#15, หรือ อารันคาร์ #01–#50)
 export function isSignatureWeaponMatch(unit, weapon = unit?.equippedWeapon) {
   if (!unit || !weapon || !weapon.signatureOwnerId) return false;
   const tpl = ALL_WEAPONS_MAP[weapon.templateId ?? weapon.id] || weapon;
   const ownerFaction = tpl.signatureOwnerFaction || weapon.signatureOwnerFaction || 'captain';
-  return unit.faction === ownerFaction && unit.templateId === weapon.signatureOwnerId;
+  const unitFaction = unit.faction || (unit.isArrancar ? 'arrancar' : 'captain');
+  const unitTplId = Number(unit.templateId ?? unit.id);
+  return unitFaction === ownerFaction && unitTplId === Number(weapon.signatureOwnerId);
+}
+
+// ค้นหาอาวุธประจำตัวของตัวละครอัตโนมัติ (หัวหน้าหน่วย / ยมทูต / อารันคาร์) สำหรับฉากต่อสู้
+const SIGNATURE_WEAPON_CACHE = new Map();
+export function getSignatureWeaponForUnit(unit) {
+  if (!unit || unit.isModular) return null;
+  const imgMatch = String(unit.effectiveImage || unit.image || '').match(
+    /(captain|reaper|arrancar)_(\d+)/i
+  );
+  const faction = (
+    imgMatch?.[1] ||
+    unit.faction ||
+    (unit.isArrancar ? 'arrancar' : String(unit.id || '').includes('captain') ? 'captain' : '')
+  ).toLowerCase();
+  const ownerId = Number(imgMatch?.[2] ?? unit.templateId ?? unit.id);
+  if (!faction || !Number.isFinite(ownerId)) return null;
+
+  const key = `${faction}_${ownerId}`;
+  if (SIGNATURE_WEAPON_CACHE.has(key)) return SIGNATURE_WEAPON_CACHE.get(key);
+
+  const pool =
+    faction === 'reaper'
+      ? REAPER_WEAPON_POOL
+      : faction === 'arrancar'
+        ? ARRANCAR_WEAPON_POOL
+        : WEAPON_POOL;
+  const found =
+    pool.find(
+      (w) =>
+        (w.signatureOwnerFaction || 'captain') === faction &&
+        Number(w.signatureOwnerId) === ownerId
+    ) || null;
+  const weapon = found
+    ? { ...found, templateId: found.id, instanceId: `w_auto_${found.id}`, stage: 1 }
+    : null;
+  SIGNATURE_WEAPON_CACHE.set(key, weapon);
+  return weapon;
+}
+
+// ตัวละครทุกตัวถือได้เฉพาะอาวุธประจำตัวของตัวเองเท่านั้น
+export function canUnitEquipWeapon(unit, weapon = null) {
+  if (!unit) return false;
+  if (!weapon) return true;
+  if (unit.isModular) return true;
+  return isSignatureWeaponMatch(unit, weapon);
 }
 
 // โบนัส ATK พิเศษ (+30% หรือ +50% ในระดับ 3 / เซกุนด้า เอตาป้า) เมื่อสวมใส่อาวุธประจำตัว

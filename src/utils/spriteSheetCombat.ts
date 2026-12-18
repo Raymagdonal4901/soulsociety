@@ -506,7 +506,7 @@ export function drawModularPaperDollFrame(
   footY: number,
   desiredCharacterHeightPx: number,
   facing: 'right' | 'left' = 'right',
-  headImage: HTMLImageElement | null = null,
+  headImage: HTMLImageElement | HTMLCanvasElement | null = null,
   faceAnchorNorm: readonly [number, number] = [0.448, 0.394],
   alpha = 1,
   options?: {
@@ -552,7 +552,25 @@ export function drawModularPaperDollFrame(
   );
 
   // Layer 2: Modular Swapped Head anchored onto the frame's calibrated neck/face pivot
-  if (headImage && headImage.complete && headImage.naturalWidth > 0) {
+  const headSrcW =
+    headImage && 'naturalWidth' in headImage
+      ? headImage.naturalWidth
+      : headImage
+        ? headImage.width
+        : 0;
+  const headSrcH =
+    headImage && 'naturalHeight' in headImage
+      ? headImage.naturalHeight
+      : headImage
+        ? headImage.height
+        : 0;
+  const headReady = Boolean(
+    headImage &&
+      headSrcW > 0 &&
+      headSrcH > 0 &&
+      (!('complete' in headImage) || headImage.complete)
+  );
+  if (headImage && headReady) {
     const headAnchor = HEAD_ANCHOR_BY_FRAME[frame.index] || HEAD_ANCHOR_BY_FRAME[0];
     const cellScaleX = fullCellDrawWidth / frame.sw;
     const cellScaleY = fullCellDrawHeight / frame.sh;
@@ -560,8 +578,8 @@ export function drawModularPaperDollFrame(
     const anchorCanvasX = drawLeft + headAnchor.ax * cellScaleX;
     const anchorCanvasY = drawTop + headAnchor.ay * cellScaleY;
 
-    const headDrawW = headImage.naturalWidth * headAnchor.scale * cellScaleX;
-    const headDrawH = headImage.naturalHeight * headAnchor.scale * cellScaleY;
+    const headDrawW = headSrcW * headAnchor.scale * cellScaleX;
+    const headDrawH = headSrcH * headAnchor.scale * cellScaleY;
     const faceOffsetX = faceAnchorNorm[0] * headDrawW;
     const faceOffsetY = faceAnchorNorm[1] * headDrawH;
 
@@ -575,8 +593,8 @@ export function drawModularPaperDollFrame(
       headImage,
       0,
       0,
-      headImage.naturalWidth,
-      headImage.naturalHeight,
+      headSrcW,
+      headSrcH,
       -faceOffsetX,
       -faceOffsetY,
       headDrawW,
@@ -853,11 +871,17 @@ export function getCaptainId(unit?: {
   image?: string;
   templateId?: number | string;
   id?: number | string;
+  uid?: string;
 } | null): number | null {
   if (!unit) return null;
-  const imgMatch = typeof unit.image === 'string' ? unit.image.match(/captain_(\d+)\.png/i) : null;
-  if (unit.faction !== 'captain' && !imgMatch) return null;
-  const rawId = imgMatch ? Number(imgMatch[1]) : Number(unit.templateId ?? unit.id ?? 1);
+  const imgMatch = typeof unit.image === 'string' ? unit.image.match(/captain_(\d+)/i) : null;
+  const idMatch = String(unit.id ?? unit.uid ?? '').match(/captain_(\d+)/i);
+  if (unit.faction !== 'captain' && !imgMatch && !idMatch) return null;
+  const rawId = imgMatch
+    ? Number(imgMatch[1])
+    : idMatch
+      ? Number(idMatch[1])
+      : Number(unit.templateId ?? unit.id ?? 1);
   if (!Number.isFinite(rawId) || rawId < 1 || rawId > 15) return 1;
   return Math.round(rawId);
 }
@@ -865,7 +889,7 @@ export function getCaptainId(unit?: {
 export function getCaptainPoseSrc(captainId: number, pose: CaptainPoseKey, stepIndex?: number): string {
   const clamped = Math.max(1, Math.min(15, Math.round(captainId || 1)));
   const padded = String(clamped).padStart(2, '0');
-  if (pose === 'idle') {
+  if (pose === 'idle' || pose === 'hit') {
     return `/captains/captain_${padded}.png`;
   }
   if (clamped === 1 && pose === 'bankai' && stepIndex !== undefined && stepIndex >= 1 && stepIndex <= 7) {

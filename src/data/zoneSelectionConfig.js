@@ -17,7 +17,8 @@ export const ZONE_SELECTION_DATA = [
     targetLabel: 'ปราบผู้ทรยศรูกอนไก (Boss)',
     hasSubStages: true,
     recommendedPower: 450,
-    mapPos: { x: 16, y: 24 },
+    mapPos: { x: 10.5, y: 26.5 },
+    lockPos: { x: 18.8, y: 47.0 },
     dropSummary: 'หินวิญญาณพื้นฐาน & เศษหน้ากาก',
     lootDrops: [
       { id: 'reishiOre', label: 'หินวิญญาณพื้นฐาน', icon: 'ore', rarity: 'C' },
@@ -38,7 +39,8 @@ export const ZONE_SELECTION_DATA = [
     targetLabel: 'ปราบผู้พิทักษ์ป่าไผ่ (Boss)',
     hasSubStages: true,
     recommendedPower: 750,
-    mapPos: { x: 14, y: 56 },
+    mapPos: { x: 11.8, y: 67.5 },
+    lockPos: { x: 16.5, y: 77.5 },
     dropSummary: 'หินวิญญาณพื้นฐาน & เศษหน้ากาก',
     lootDrops: [
       { id: 'reishiOre', label: 'หินวิญญาณพื้นฐาน', icon: 'ore', rarity: 'C' },
@@ -59,7 +61,8 @@ export const ZONE_SELECTION_DATA = [
     targetLabel: 'ปราบจอมโหดหน่วย 11 (Boss)',
     hasSubStages: true,
     recommendedPower: 1100,
-    mapPos: { x: 24, y: 84 },
+    mapPos: { x: 31.0, y: 83.0 },
+    lockPos: { x: 37.8, y: 94.0 },
     dropSummary: 'หินวิญญาณพื้นฐาน & เศษหน้ากาก',
     lootDrops: [
       { id: 'reishiOre', label: 'หินวิญญาณพื้นฐาน', icon: 'ore', rarity: 'C' },
@@ -80,7 +83,8 @@ export const ZONE_SELECTION_DATA = [
     targetLabel: 'ปราบอสูรศิลาวิถีมาร (Boss)',
     hasSubStages: false,
     recommendedPower: 1550,
-    mapPos: { x: 42, y: 24 },
+    mapPos: { x: 33.8, y: 21.0 },
+    lockPos: { x: 39.2, y: 29.8 },
     dropSummary: 'หมึกวิญญาณ, คัมภีร์วิถีมาร & ดาบระดับ A',
     lootDrops: [
       { id: 'soulInk', label: 'หมึกวิญญาณ', icon: 'ink', rarity: 'B' },
@@ -102,7 +106,8 @@ export const ZONE_SELECTION_DATA = [
     targetLabel: 'ปราบหัวหน้าหน่วยผู้คุ้มกัน (Boss)',
     hasSubStages: false,
     recommendedPower: 2100,
-    mapPos: { x: 37, y: 66 },
+    mapPos: { x: 45.2, y: 53.5 },
+    lockPos: { x: 55.6, y: 65.5 },
     dropSummary: 'หมึกวิญญาณ, คัมภีร์วิถีมาร & ดาบระดับ A',
     lootDrops: [
       { id: 'weapon_a', label: 'ดาบฟันวิญญาณ ระดับ A', icon: 'sword', rarity: 'A' },
@@ -124,7 +129,8 @@ export const ZONE_SELECTION_DATA = [
     targetLabel: 'ปราบจอมราตรีคาราคุระ (Boss)',
     hasSubStages: false,
     recommendedPower: 2700,
-    mapPos: { x: 58, y: 58 },
+    mapPos: { x: 64.5, y: 74.5 },
+    lockPos: { x: 72.2, y: 94.2 },
     dropSummary: 'หมึกวิญญาณ, คัมภีร์วิถีมาร & ดาบระดับ A',
     lootDrops: [
       { id: 'soulInk', label: 'หมึกวิญญาณ', icon: 'ink', rarity: 'B' },
@@ -146,7 +152,8 @@ export const ZONE_SELECTION_DATA = [
     targetLabel: 'ปราบผู้คุมประตูนรก (Boss)',
     hasSubStages: false,
     recommendedPower: 3500,
-    mapPos: { x: 64, y: 31 },
+    mapPos: { x: 89.2, y: 84.5 },
+    lockPos: { x: 94.5, y: 94.2 },
     dropSummary: 'แกนวิญญาณหายาก & อัญมณีวิถีมาร',
     lootDrops: [
       { id: 'bossSoulCore', label: 'แกนวิญญาณหายาก', icon: 'core', rarity: 'S' },
@@ -168,7 +175,8 @@ export const ZONE_SELECTION_DATA = [
     targetLabel: 'ปราบนักล่าทะเลทรายขาว (Boss)',
     hasSubStages: false,
     recommendedPower: 4300,
-    mapPos: { x: 75, y: 84 },
+    mapPos: { x: 87.2, y: 57.5 },
+    lockPos: { x: 95.5, y: 66.5 },
     dropSummary: 'แกนวิญญาณหายาก & อัญมณีวิถีมาร',
     lootDrops: [
       { id: 'bossSoulCore', label: 'แกนวิญญาณหายาก', icon: 'core', rarity: 'S' },
@@ -190,7 +198,8 @@ export const ZONE_SELECTION_DATA = [
     targetLabel: 'ปราบราชันย์เมนอสกรันเด้ (Boss)',
     hasSubStages: false,
     recommendedPower: 5200,
-    mapPos: { x: 86, y: 56 },
+    mapPos: { x: 55.0, y: 16.0 },
+    lockPos: { x: 63.0, y: 25.8 },
     dropSummary: 'แกนวิญญาณหายาก & อัญมณีวิถีมาร',
     lootDrops: [
       { id: 'bossSoulCore', label: 'แกนวิญญาณหายาก', icon: 'core', rarity: 'S' },
@@ -212,7 +221,8 @@ export const ZONE_SELECTION_DATA = [
     targetLabel: 'ปราบจักรพรรดิเอสปาด้า (Final Boss)',
     hasSubStages: false,
     recommendedPower: 6500,
-    mapPos: { x: 84, y: 24 },
+    mapPos: { x: 80.5, y: 30.0 },
+    lockPos: { x: 92.2, y: 41.5 },
     dropSummary: 'แกนวิญญาณราชันย์ & ดาบระดับ S',
     lootDrops: [
       { id: 'kingSoulCore', label: 'แกนวิญญาณราชันย์', icon: 'kingCore', rarity: 'SS' },

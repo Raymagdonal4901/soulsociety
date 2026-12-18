@@ -7,7 +7,6 @@ import {
   Lock,
   ShieldAlert,
   Sparkles,
-  Star,
   Users,
   Wallet,
   X,
@@ -36,6 +35,7 @@ import {
   PixelScrollIcon,
   PixelShardIcon,
   PixelSkullIcon,
+  PixelSpiritLockIcon,
   PixelSwordIcon,
   PixelTicketIcon,
 } from './PixelIcons';
@@ -97,8 +97,10 @@ function LootDropIcon({ icon, className = 'w-8 h-8' }) {
     case 'ore':
       return <PixelOreIcon className={className} />;
     case 'shard':
-    case 'spirit':
       return <PixelShardIcon className={className} />;
+    case 'spirit':
+    case 'jewel':
+      return <PixelJewelIcon className={className} />;
     case 'ink':
       return <PixelFlaskIcon className={className} />;
     case 'scroll':
@@ -109,25 +111,11 @@ function LootDropIcon({ icon, className = 'w-8 h-8' }) {
       return <PixelTicketIcon className={className} />;
     case 'mask':
       return <PixelMaskIcon className={className} />;
-    case 'jewel':
-      return <PixelJewelIcon className={className} />;
     case 'kingCore':
-      return <PixelSkullIcon className={`${className} text-[#FACC15]`} />;
     case 'core':
     default:
-      return <PixelSkullIcon className={`${className} text-purple-300`} />;
+      return <PixelSkullIcon className={className} />;
   }
-}
-
-function buildCurvedSegmentPath(p1, p2, idx) {
-  const mx = (p1.x + p2.x) / 2;
-  const my = (p1.y + p2.y) / 2;
-  const dx = p2.x - p1.x;
-  const dy = p2.y - p1.y;
-  const bend = idx % 2 === 0 ? 5.5 : -5.5;
-  const cx = Math.max(4, Math.min(96, mx - (dy * bend) / 40));
-  const cy = Math.max(4, Math.min(96, my + (dx * bend) / 40));
-  return `M ${p1.x} ${p1.y} Q ${cx} ${cy} ${p2.x} ${p2.y}`;
 }
 
 export function ZoneSelectionModal({
@@ -138,7 +126,7 @@ export function ZoneSelectionModal({
   selectedSubStage = 1,
   onSelectSubStage,
   highestClearedZone = 0,
-  zoneStars = {},
+  zoneStars: _zoneStars = {},
   zoneSubProgress = {},
   energyState,
   energyError,
@@ -517,7 +505,7 @@ export function ZoneSelectionModal({
                 variant="compact"
                 energyState={energyState}
                 tokens={tokens}
-                actionLoading={energyActionLoading}
+                loading={energyActionLoading}
                 error={energyError}
                 onRefill={onRefillEnergy}
               />
@@ -554,64 +542,20 @@ export function ZoneSelectionModal({
         {/* ============================================================== */}
         {setupStep === 'map' && (
           <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-[1.58fr_1fr] gap-3 sm:gap-4">
-            {/* LEFT: World Map Node Graph */}
+            {/* LEFT: World Map Boss Hotspots */}
             <div className="flex flex-col gap-2.5 min-w-0">
-              <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden bg-[#0E0B1A] border-2 border-[#FACC15]/55 shadow-inner">
+              <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-[#0E0B1A] border-2 border-[#FACC15]/55 shadow-inner">
                 <img
                   src="/assets/aistudio/Gemini_Generated_Image_ajy05fajy05fajy0_c2c30a58.jpg"
                   alt="แผนที่โซลโซไซตี้และฮูเอโกมุนโด โซน 1-10"
-                  className="w-full h-full object-cover select-none pointer-events-none brightness-[0.86] contrast-[1.05]"
+                  className="w-full h-full object-fill select-none pointer-events-none"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#141024]/75 via-transparent to-[#141024]/35 pointer-events-none" />
 
-                {/* SVG Route Connector Lines */}
-                <svg
-                  viewBox="0 0 100 100"
-                  preserveAspectRatio="none"
-                  className="absolute inset-0 w-full h-full pointer-events-none z-10"
-                >
-                  <defs>
-                    <linearGradient id="zonePathUnlocked" x1="0%" y1="0%" x2="100%" y2="0%">
-                      <stop offset="0%" stopColor="#FACC15" stopOpacity="0.95" />
-                      <stop offset="100%" stopColor="#C084FC" stopOpacity="0.95" />
-                    </linearGradient>
-                  </defs>
-                  {ZONE_SELECTION_DATA.slice(0, -1).map((fromZone, idx) => {
-                    const toZone = ZONE_SELECTION_DATA[idx + 1];
-                    const isRouteUnlocked = toZone.zone <= unlockedMaxZone;
-                    const d = buildCurvedSegmentPath(fromZone.mapPos, toZone.mapPos, idx);
-                    return (
-                      <g key={`route-${fromZone.zone}-${toZone.zone}`}>
-                        {isRouteUnlocked && (
-                          <path
-                            d={d}
-                            fill="none"
-                            stroke="#FACC15"
-                            strokeOpacity="0.28"
-                            strokeWidth="1.8"
-                            strokeLinecap="round"
-                          />
-                        )}
-                        <path
-                          d={d}
-                          fill="none"
-                          stroke={isRouteUnlocked ? 'url(#zonePathUnlocked)' : '#475569'}
-                          strokeOpacity={isRouteUnlocked ? '0.95' : '0.6'}
-                          strokeWidth={isRouteUnlocked ? '0.95' : '0.65'}
-                          strokeDasharray={isRouteUnlocked ? undefined : '1.8 1.5'}
-                          strokeLinecap="round"
-                        />
-                      </g>
-                    );
-                  })}
-                </svg>
-
-                {/* Zone Nodes 1-10 */}
+                {/* Boss Character Zone Selectors (Click Boss directly — Spirit Lock above head) */}
                 {ZONE_SELECTION_DATA.map((zoneCfg) => {
                   const isUnlocked = zoneCfg.zone <= unlockedMaxZone;
                   const isCleared = zoneCfg.zone <= (highestClearedZone || 0);
                   const isSelected = selectedZone === zoneCfg.zone;
-                  const stars = isCleared ? Math.max(1, Math.min(3, zoneStars[zoneCfg.zone] ?? 3)) : 0;
 
                   return (
                     <button
@@ -621,20 +565,54 @@ export function ZoneSelectionModal({
                       style={{
                         left: `${zoneCfg.mapPos.x}%`,
                         top: `${zoneCfg.mapPos.y}%`,
+                        width: '8.5%',
+                        height: '14.5%',
                         transform: 'translate(-50%, -50%)',
                       }}
-                      title={`โซน ${zoneCfg.zone}: ${zoneCfg.name}`}
-                      className={`group absolute flex flex-col items-center cursor-pointer transition-transform duration-150 ${
-                        isSelected ? 'z-30 scale-105' : 'z-20 hover:scale-105'
+                      aria-label={`เลือกโซน ${zoneCfg.zone}: ${zoneCfg.name}`}
+                      title={`โซน ${zoneCfg.zone}: ${zoneCfg.name} (${zoneCfg.bossName})`}
+                      className={`group absolute border-0 outline-none focus:outline-none focus-visible:outline-none bg-transparent cursor-pointer select-none ${
+                        isSelected ? 'z-30' : 'z-20'
                       }`}
                     >
+                      {/* Soft glowing aura under Boss feet when selected or hovered (no yellow box) */}
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          background: isSelected
+                            ? isUnlocked
+                              ? 'radial-gradient(ellipse at 50% 50%, rgba(250,204,21,0.58) 0%, rgba(168,85,247,0.32) 48%, transparent 74%)'
+                              : 'radial-gradient(ellipse at 50% 50%, rgba(56,189,248,0.48) 0%, rgba(168,85,247,0.3) 50%, transparent 74%)'
+                            : 'radial-gradient(ellipse at 50% 50%, rgba(250,204,21,0.4) 0%, transparent 70%)',
+                        }}
+                        className={`absolute left-1/2 bottom-[8%] -translate-x-1/2 w-[92%] h-[34%] pointer-events-none transition-opacity duration-150 ${
+                          isSelected ? 'opacity-100 animate-pulse' : 'opacity-0 group-hover:opacity-85'
+                        }`}
+                      />
+
+                      {/* Spirit Lock Icon above Boss head when zone is locked */}
+                      {!isUnlocked && (
+                        <span
+                          className={`absolute -top-5 left-1/2 -translate-x-1/2 pointer-events-none transition-transform duration-200 ${
+                            isSelected ? '-translate-y-1 scale-110' : 'group-hover:-translate-y-0.5'
+                          }`}
+                        >
+                          <PixelSpiritLockIcon className="w-5 h-6 sm:w-6 sm:h-7 drop-shadow-[0_2px_6px_rgba(34,211,238,0.7)]" />
+                        </span>
+                      )}
+
+                      {/* Active Selection Badge above Boss head */}
                       {isSelected && (
-                        <div className="mb-1 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#141024]/95 border border-[#FACC15] shadow-[0_0_12px_rgba(250,204,21,0.5)]">
-                          {leadUnit?.image && (
+                        <div
+                          className={`absolute left-1/2 -translate-x-1/2 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#141024]/95 border border-[#FACC15] shadow-[0_0_12px_rgba(250,204,21,0.5)] pointer-events-none ${
+                            isUnlocked ? '-top-6' : '-top-11'
+                          }`}
+                        >
+                          {leadUnit?.image && isUnlocked && (
                             <img
                               src={leadUnit.image}
                               alt={leadUnit.name || 'ทีมผู้เล่น'}
-                              className="w-4 h-4 rounded-full object-cover bg-[#231D3B]"
+                              className="w-3.5 h-3.5 rounded-full object-cover bg-[#231D3B]"
                             />
                           )}
                           <span className="text-[9px] font-black text-[#FACC15] whitespace-nowrap">
@@ -643,56 +621,13 @@ export function ZoneSelectionModal({
                         </div>
                       )}
 
-                      <div
-                        className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center border-2 transition-all ${
-                          !isUnlocked
-                            ? 'bg-[#18132B]/95 border-slate-500/80 text-slate-300'
-                            : isSelected
-                              ? 'bg-gradient-to-br from-purple-600 to-amber-500 border-[#FACC15] text-white shadow-[0_0_18px_rgba(250,204,21,0.75)]'
-                              : isCleared
-                                ? 'bg-gradient-to-br from-indigo-700 to-purple-700 border-[#FACC15]/85 text-[#FACC15]'
-                                : 'bg-gradient-to-br from-amber-500 to-purple-600 border-[#FACC15] text-white animate-pulse'
-                        }`}
-                      >
-                        {!isUnlocked ? (
-                          <Lock className="w-3.5 h-3.5 text-slate-300" />
-                        ) : zoneCfg.zone === 10 ? (
-                          <PixelSkullIcon className="w-4 h-4" />
-                        ) : (
-                          <span className="text-xs font-black">{zoneCfg.zone}</span>
-                        )}
-                        {!isUnlocked && (
-                          <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[#141024] border border-slate-500 flex items-center justify-center">
-                            <PixelSkullIcon className="w-2.5 h-2.5 text-rose-400" />
-                          </span>
-                        )}
-                      </div>
-
-                      <div
-                        className={`mt-1 px-1.5 py-0.5 rounded bg-[#141024]/92 border text-[9px] sm:text-[10px] font-bold whitespace-nowrap shadow ${
-                          isSelected
-                            ? 'border-[#FACC15] text-[#FACC15]'
-                            : isUnlocked
-                              ? 'border-purple-400/50 text-slate-100'
-                              : 'border-slate-600/60 text-slate-400'
-                        }`}
-                      >
-                        โซน {zoneCfg.zone}: {zoneCfg.name}
-                      </div>
-
-                      {isUnlocked && (
-                        <div className="flex items-center gap-0.5 mt-0.5 bg-[#141024]/80 px-1 rounded">
-                          {[1, 2, 3].map((starIdx) => (
-                            <Star
-                              key={starIdx}
-                              className={`w-2.5 h-2.5 ${
-                                starIdx <= stars
-                                  ? 'text-[#FACC15] fill-[#FACC15]'
-                                  : 'text-slate-600'
-                              }`}
-                            />
-                          ))}
-                        </div>
+                      {isCleared && (
+                        <span
+                          className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border border-emerald-200 text-[#090612] flex items-center justify-center shadow pointer-events-none"
+                          title="ผ่านโซนนี้แล้ว"
+                        >
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </span>
                       )}
                     </button>
                   );
@@ -760,8 +695,8 @@ export function ZoneSelectionModal({
 
                 <div className="grid grid-cols-2 gap-2.5">
                   <div className="rounded-xl bg-[#141024] border border-purple-400/35 p-2.5 flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-purple-950/80 border border-purple-400/50 flex items-center justify-center shrink-0">
-                      <PixelFlaskIcon className="w-5 h-5" />
+                    <div className="w-9 h-9 rounded-lg bg-purple-950/80 border border-purple-400/50 flex items-center justify-center shrink-0">
+                      <PixelFlaskIcon className="w-7 h-7" />
                     </div>
                     <div className="min-w-0">
                       <div className="text-[10px] text-slate-400 font-semibold">ใช้พลังงาน:</div>
@@ -772,8 +707,8 @@ export function ZoneSelectionModal({
                   </div>
 
                   <div className="rounded-xl bg-[#141024] border border-[#FACC15]/40 p-2.5 flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-amber-950/60 border border-[#FACC15]/50 flex items-center justify-center shrink-0">
-                      <PixelCoinIcon className="w-5 h-5" />
+                    <div className="w-9 h-9 rounded-lg bg-amber-950/60 border border-[#FACC15]/50 flex items-center justify-center shrink-0">
+                      <PixelCoinIcon className="w-7 h-7" />
                     </div>
                     <div className="min-w-0">
                       <div className="text-[10px] text-slate-400 font-semibold">รางวัล:</div>
@@ -852,7 +787,7 @@ export function ZoneSelectionModal({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <PixelSkullIcon className="w-4 h-4 text-[#FACC15] shrink-0" />
+                      <PixelSkullIcon className="w-6 h-6 shrink-0" />
                       <div className="min-w-0">
                         <div className="text-xs font-black text-amber-200 truncate">
                           ปราบบอสประจำวัน (Daily Boss Bounty)
@@ -923,7 +858,7 @@ export function ZoneSelectionModal({
                           RARITY_CARD_STYLES[drop.rarity] || RARITY_CARD_STYLES.C
                         }`}
                       >
-                        <LootDropIcon icon={drop.icon} className="w-7 h-7" />
+                        <LootDropIcon icon={drop.icon} className="w-9 h-9" />
                         <span className="text-[10px] font-bold text-slate-100 leading-tight">
                           {drop.label}
                         </span>

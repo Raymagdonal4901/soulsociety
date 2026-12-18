@@ -2,6 +2,20 @@
 
 @layer base {
   html,
+  body,
+  #root {
+    height: 100%;
+    height: 100dvh;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
   body {
     font-family: 'Fredoka', 'Mali', system-ui, -apple-system, sans-serif;
     background-color: #09070f;
@@ -15,6 +29,64 @@
   input:focus-visible {
     outline: 2px solid #fde047;
     outline-offset: 2px;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes charIdleBob {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.animate-char-idle-bob {
+  animation: charIdleBob 2.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Mobile Safe-Area & Short-Height Landscape Helpers */
+.safe-top {
+  padding-top: max(0.375rem, env(safe-area-inset-top));
+}
+.safe-bottom {
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+}
+.safe-x {
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+  padding-right: max(0.5rem, env(safe-area-inset-right));
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .lobby-landscape-header {
+    padding-top: 0.2rem !important;
+    padding-bottom: 0.2rem !important;
+  }
+  .lobby-landscape-stage-slot {
+    transform-origin: center center;
+  }
+  .lobby-landscape-footer {
+    padding-top: 0.25rem !important;
+    padding-bottom: max(0.25rem, env(safe-area-inset-bottom)) !important;
+  }
+  .combat-landscape-header {
+    padding-top: 0.15rem !important;
+    padding-bottom: 0.1rem !important;
+  }
+  .combat-landscape-footer {
+    padding-top: 0.2rem !important;
+    padding-bottom: max(0.25rem, env(safe-area-inset-bottom)) !important;
   }
 }
 
@@ -164,75 +236,26 @@
 
 .energy-refill-popup {
   background:
-    radial-gradient(circle at 50% 8%, rgba(124, 58, 237, 0.32), transparent 34%),
-    linear-gradient(135deg, rgba(124, 58, 237, 0.16), transparent 42%),
-    #141024;
+    radial-gradient(circle at 50% 6%, rgba(168, 85, 247, 0.24), transparent 40%),
+    radial-gradient(circle at 50% 54%, rgba(124, 58, 237, 0.2), transparent 56%),
+    linear-gradient(180deg, #1b1736 0%, #141129 62%, #110d22 100%);
 }
 
 .energy-refill-popup::before {
   content: "";
   position: absolute;
-  inset: 7px;
+  inset: 6px;
   pointer-events: none;
-  border: 1px solid rgba(253, 224, 71, 0.42);
+  border: 1.5px solid rgba(250, 204, 21, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(168, 85, 247, 0.22);
+}
+
+.energy-card-ornate {
+  position: relative;
+  border: 1.5px solid rgba(226, 187, 94, 0.52);
   box-shadow:
-    inset 0 0 0 3px #09050f,
-    inset 0 0 0 4px rgba(168, 85, 247, 0.28);
-}
-
-.energy-refill-popup::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.16;
-  background:
-    linear-gradient(90deg, transparent 48%, #fef08a 49%, #fef08a 51%, transparent 52%),
-    linear-gradient(0deg, transparent 48%, #fef08a 49%, #fef08a 51%, transparent 52%);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(circle at center, black, transparent 72%);
-}
-
-.energy-filigree-corner {
-  position: absolute;
-  z-index: 11;
-  width: 33px;
-  height: 33px;
-  pointer-events: none;
-  border-color: #fef08a;
-  filter: drop-shadow(0 0 5px rgba(251, 191, 36, 0.65));
-}
-
-.energy-filigree-tl {
-  top: 8px;
-  left: 8px;
-  border-top: 3px solid;
-  border-left: 3px solid;
-  box-shadow: 8px 8px 0 -6px #12091f, 8px 8px 0 -5px #fef08a;
-}
-
-.energy-filigree-tr {
-  top: 8px;
-  right: 8px;
-  border-top: 3px solid;
-  border-right: 3px solid;
-  box-shadow: -8px 8px 0 -6px #12091f, -8px 8px 0 -5px #fef08a;
-}
-
-.energy-filigree-bl {
-  bottom: 8px;
-  left: 8px;
-  border-bottom: 3px solid;
-  border-left: 3px solid;
-  box-shadow: 8px -8px 0 -6px #12091f, 8px -8px 0 -5px #fef08a;
-}
-
-.energy-filigree-br {
-  right: 8px;
-  bottom: 8px;
-  border-right: 3px solid;
-  border-bottom: 3px solid;
-  box-shadow: -8px -8px 0 -6px #12091f, -8px -8px 0 -5px #fef08a;
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 14px rgba(5, 3, 14, 0.45);
 }
 
 .zanpakuto-forge-panel {
@@ -1515,20 +1538,173 @@
 
 .relay-diamond-gold {
   transform: perspective(360px) rotateX(64deg) rotateZ(45deg);
-  background: radial-gradient(circle, rgba(250, 204, 21, 0.22) 0%, rgba(250, 204, 21, 0.06) 72%, transparent 100%);
-  border: 3px solid #facc15;
+  background: radial-gradient(circle, rgba(250, 204, 21, 0.24) 0%, rgba(250, 204, 21, 0.06) 72%, transparent 100%);
+  border: 2px solid #facc15;
   box-shadow:
-    0 0 22px rgba(250, 204, 21, 0.75),
-    inset 0 0 16px rgba(250, 204, 21, 0.4);
+    0 0 16px rgba(250, 204, 21, 0.72),
+    inset 0 0 12px rgba(250, 204, 21, 0.35);
 }
 
 .relay-diamond-red {
   transform: perspective(360px) rotateX(64deg) rotateZ(45deg);
   background: radial-gradient(circle, rgba(244, 63, 94, 0.24) 0%, rgba(244, 63, 94, 0.06) 72%, transparent 100%);
-  border: 3px solid #f43f5e;
+  border: 2px solid #f43f5e;
   box-shadow:
-    0 0 22px rgba(244, 63, 94, 0.75),
-    inset 0 0 16px rgba(244, 63, 94, 0.4);
+    0 0 16px rgba(244, 63, 94, 0.72),
+    inset 0 0 12px rgba(244, 63, 94, 0.35);
+}
+
+@keyframes hollowFlameSurge {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1) scaleX(1) skewX(-1deg);
+    opacity: 0.92;
+  }
+  25% {
+    transform: translateY(-4px) scaleY(1.07) scaleX(0.97) skewX(1.5deg);
+    opacity: 1;
+  }
+  50% {
+    transform: translateY(-2px) scaleY(0.96) scaleX(1.04) skewX(-2deg);
+    opacity: 0.88;
+  }
+  75% {
+    transform: translateY(-6px) scaleY(1.09) scaleX(0.98) skewX(1deg);
+    opacity: 1;
+  }
+}
+
+@keyframes hollowFlameInner {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1) scaleX(1) skewX(1deg);
+    opacity: 0.95;
+  }
+  33% {
+    transform: translateY(-5px) scaleY(1.1) scaleX(0.95) skewX(-2deg);
+    opacity: 0.85;
+  }
+  66% {
+    transform: translateY(-3px) scaleY(0.95) scaleX(1.05) skewX(2deg);
+    opacity: 1;
+  }
+}
+
+@keyframes hollowSmokeDrift {
+  0%,
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translateY(-7px) scale(1.06, 1.1) rotate(-3deg);
+    opacity: 0.92;
+  }
+}
+
+@keyframes hollowLightningCrackle {
+  0%,
+  14%,
+  18%,
+  48%,
+  53%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.97);
+  }
+  15%,
+  17% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  49%,
+  52% {
+    opacity: 0.96;
+    transform: scale(1.02) translateY(-1px);
+  }
+  78% {
+    opacity: 0.88;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes hollowGroundPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.86;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes hollowEmberRise {
+  0% {
+    transform: translateY(6px) scale(0.75);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-34px) scale(1.15);
+    opacity: 0;
+  }
+}
+
+@keyframes hollowDebrisFloat {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(10deg);
+  }
+}
+
+.animate-hollow-flame-outer {
+  transform-box: fill-box;
+  transform-origin: 50% 90%;
+  animation: hollowFlameSurge 1.15s ease-in-out infinite;
+}
+
+.animate-hollow-flame-inner {
+  transform-box: fill-box;
+  transform-origin: 50% 92%;
+  animation: hollowFlameInner 0.82s ease-in-out infinite;
+}
+
+.animate-hollow-smoke {
+  transform-box: fill-box;
+  transform-origin: 50% 80%;
+  animation: hollowSmokeDrift 2.1s ease-in-out infinite;
+}
+
+.animate-hollow-lightning {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: hollowLightningCrackle 1.35s steps(2, end) infinite;
+}
+
+.animate-hollow-ground {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: hollowGroundPulse 1.4s ease-in-out infinite;
+}
+
+.animate-hollow-ember {
+  animation: hollowEmberRise 1.6s ease-out infinite;
+}
+
+.animate-hollow-debris {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: hollowDebrisFloat 1.8s ease-in-out infinite;
 }
 
 @keyframes relayBeamSurge {
@@ -1552,5 +1728,286 @@
 
 .animate-relay-beam {
   animation: relayBeamSurge 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* 5-Phase Golden Bakudō Confinement & Shatter Dissolution Animations */
+@keyframes bindImpactSlam {
+  0% {
+    opacity: 0;
+    transform: scale(1.42);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes bindDomePulse {
+  0%, 100% {
+    opacity: 0.88;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.025);
+  }
+}
+
+@keyframes bindCrackFlicker {
+  0%, 100% {
+    opacity: 0.96;
+    transform: translate(0, 0);
+  }
+  25% {
+    opacity: 0.72;
+    transform: translate(-1.5px, 1px);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(1.5px, -1px);
+  }
+  75% {
+    opacity: 0.8;
+    transform: translate(-1px, -0.5px);
+  }
+}
+
+@keyframes bindShardBurst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx, 24px), var(--ty, -18px)) scale(0.55) rotate(var(--rot, 32deg));
+  }
+}
+
+@keyframes bindRibbonDissolve {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.88) rotate(0deg);
+  }
+  60% {
+    opacity: 0.72;
+    transform: scale(1.06) rotate(22deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.2) rotate(42deg);
+  }
+}
+
+@keyframes bindSparkleDrift {
+  0% {
+    opacity: 0.95;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-28px) scale(0.35);
+  }
+}
+
+.animate-bind-slam {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: bindImpactSlam 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-bind-dome {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: bindDomePulse 1.6s ease-in-out infinite;
+}
+
+.animate-bind-crack {
+  animation: bindCrackFlicker 0.28s linear infinite;
+}
+
+.animate-bind-shard {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: bindShardBurst 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-bind-ribbon {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: bindRibbonDissolve 0.46s ease-out forwards;
+}
+
+.animate-bind-sparkle {
+  animation: bindSparkleDrift 0.46s ease-out forwards;
+}
+
+/* Hit Recoil, KO Kneeling Pose & Smooth Parabolic Relay Leap Animations (All Characters) */
+@keyframes reaperHitRecoil {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    filter: brightness(1);
+  }
+  20% {
+    transform: translate3d(-20px, -4px, 0) rotate(-10deg) scaleX(0.92) scaleY(1.05);
+    filter: brightness(1.75) drop-shadow(0 0 12px rgba(244, 63, 94, 0.92));
+  }
+  45% {
+    transform: translate3d(-13px, 2px, 0) rotate(-6deg) scaleX(0.97) scaleY(1.01);
+    filter: brightness(1.25) drop-shadow(0 0 8px rgba(244, 63, 94, 0.55));
+  }
+  75% {
+    transform: translate3d(3px, 0, 0) rotate(1.5deg) scale(1.01);
+    filter: brightness(1.04);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes reaperKneelDown {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    filter: brightness(1) saturate(1);
+  }
+  32% {
+    transform: translate3d(-8px, 9%, 0) rotate(-6deg) scaleX(1.04) scaleY(0.9);
+    filter: brightness(0.86) saturate(0.8);
+  }
+  65% {
+    transform: translate3d(-6px, 18%, 0) rotate(-8.5deg) scaleX(1.08) scaleY(0.81);
+    filter: brightness(0.75) saturate(0.65);
+  }
+  82% {
+    transform: translate3d(-5px, 16.5%, 0) rotate(-7.5deg) scaleX(1.07) scaleY(0.83);
+    filter: brightness(0.76) saturate(0.66);
+  }
+  100% {
+    transform: translate3d(-6px, 17.5%, 0) rotate(-8deg) scaleX(1.08) scaleY(0.82);
+    filter: brightness(0.74) saturate(0.64);
+  }
+}
+
+@keyframes relayLeapOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(-6px, 16%, 0) rotate(-8deg) scaleX(1.06) scaleY(0.84);
+  }
+  30% {
+    opacity: 1;
+    transform: translate3d(-44%, -52%, 0) rotate(-14deg) scale(0.94);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-145%, -18%, 0) rotate(-24deg) scale(0.78);
+  }
+}
+
+@keyframes relayLeapIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(-145%, -26%, 0) rotate(14deg) scale(0.82);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(-88%, -68%, 0) rotate(9deg) scale(0.96);
+  }
+  58% {
+    opacity: 1;
+    transform: translate3d(-18%, -44%, 0) rotate(3deg) scale(1.02);
+  }
+  82% {
+    opacity: 1;
+    transform: translate3d(4px, 7%, 0) rotate(0deg) scaleX(1.08) scaleY(0.91);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes relayLandRing {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3);
+  }
+  45% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.75);
+  }
+}
+
+.animate-reaper-hit-recoil {
+  transform-origin: 50% 85%;
+  animation: reaperHitRecoil 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-reaper-kneel {
+  transform-origin: 50% 88%;
+  animation: reaperKneelDown 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-relay-leap-out {
+  transform-origin: 50% 80%;
+  animation: relayLeapOut 0.34s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.animate-relay-leap-in {
+  transform-origin: 50% 86%;
+  animation: relayLeapIn 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-relay-land-ring {
+  animation: relayLandRing 0.46s ease-out forwards;
+}
+
+/* 6-Frame Hollow Masked 2-Hit Melee Combo Keyframes */
+@keyframes hollowComboSpin {
+  0% {
+    transform: translateY(0) scaleX(1) rotate(0deg);
+  }
+  35% {
+    transform: translateY(-10px) scaleX(-0.92) rotate(-14deg);
+  }
+  70% {
+    transform: translateY(-6px) scaleX(0.95) rotate(12deg);
+  }
+  100% {
+    transform: translateY(0) scaleX(1.04) rotate(0deg);
+  }
+}
+
+@keyframes hollowSlashArc {
+  0% {
+    opacity: 0;
+    transform: scale(0.75) rotate(-8deg);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.06) rotate(0deg);
+  }
+  100% {
+    opacity: 0.85;
+    transform: scale(1.12) rotate(4deg);
+  }
+}
+
+.animate-hollow-combo-spin {
+  transform-origin: 50% 60%;
+  animation: hollowComboSpin 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-hollow-slash-arc {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: hollowSlashArc 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 

@@ -7,30 +7,19 @@ const BASE_PROPS = {
   xmlns: 'http://www.w3.org/2000/svg',
 };
 
-function JrpgItemSprite({ posX, posY, label, className = 'w-6 h-6' }) {
+function IconImage({ src, label, className = 'w-6 h-6' }) {
   return (
-    <span
-      role="img"
-      aria-label={label}
-      className={`inline-block shrink-0 rounded-md overflow-hidden bg-[#231D3B] bg-no-repeat ${className}`}
-      style={{
-        backgroundImage: "url('/icons/jrpg_items_sheet.jpg')",
-        backgroundSize: '820% 820%',
-        backgroundPosition: `${posX}% ${posY}%`,
-      }}
+    <img
+      src={src}
+      alt={label}
+      referrerPolicy="no-referrer"
+      className={`inline-block shrink-0 object-contain select-none pointer-events-none ${className}`}
     />
   );
 }
 
 export function PixelCoinIcon({ className = 'w-5 h-5' }) {
-  return (
-    <img
-      src="/icons/soul_coin.png"
-      alt="$SOUL"
-      referrerPolicy="no-referrer"
-      className={`inline-block shrink-0 object-contain select-none pointer-events-none ${className}`}
-    />
-  );
+  return <IconImage src="/icons/soul_coin.png" label="$SOUL" className={className} />;
 }
 
 export function PixelTicketIcon({ className = 'w-5 h-5' }) {
@@ -50,15 +39,15 @@ export function PixelTicketIcon({ className = 'w-5 h-5' }) {
 }
 
 export function PixelShardIcon({ className = 'w-5 h-5' }) {
-  return <JrpgItemSprite posX={50} posY={25.5} label="เศษหน้ากาก" className={className} />;
+  return <IconImage src="/icons/mask_shard.png" label="เศษหน้ากาก" className={className} />;
 }
 
 export function PixelOreIcon({ className = 'w-5 h-5' }) {
-  return <JrpgItemSprite posX={26.5} posY={25.5} label="หินวิญญาณพื้นฐาน" className={className} />;
+  return <IconImage src="/icons/reishi_ore.png" label="หินวิญญาณพื้นฐาน" className={className} />;
 }
 
 export function PixelSkullIcon({ className = 'w-5 h-5' }) {
-  return <JrpgItemSprite posX={26.5} posY={75.5} label="แกนวิญญาณฮอลโลว์" className={className} />;
+  return <IconImage src="/icons/boss_skull.png" label="แกนวิญญาณฮอลโลว์" className={className} />;
 }
 
 export function PixelBoltIcon({ className = 'w-5 h-5' }) {
@@ -147,7 +136,7 @@ export function PixelToriiIcon({ className = 'w-6 h-6' }) {
 }
 
 export function PixelFlaskIcon({ className = 'w-6 h-6' }) {
-  return <JrpgItemSprite posX={73.5} posY={25.5} label="พลังงาน (Energy)" className={className} />;
+  return <IconImage src="/icons/energy_flask.png" label="พลังงาน (Energy)" className={className} />;
 }
 
 export function PixelButterflyIcon({ className = 'w-6 h-6' }) {
@@ -169,7 +158,7 @@ export function PixelButterflyIcon({ className = 'w-6 h-6' }) {
 }
 
 export function PixelSwordIcon({ className = 'w-5 h-5' }) {
-  return <JrpgItemSprite posX={50} posY={50.5} label="ดาบฟันวิญญาณ" className={className} />;
+  return <IconImage src="/icons/soul_sword.png" label="ดาบฟันวิญญาณ" className={className} />;
 }
 
 export function PixelShieldIcon({ className = 'w-5 h-5' }) {
@@ -239,11 +228,11 @@ export function PixelPotionIcon({ className = 'w-5 h-5' }) {
 }
 
 export function PixelScrollIcon({ className = 'w-5 h-5' }) {
-  return <JrpgItemSprite posX={73.5} posY={50.5} label="ยันต์คุ้มครอง" className={className} />;
+  return <IconImage src="/icons/scroll.png" label="คัมภีร์วิถีมาร" className={className} />;
 }
 
 export function PixelJewelIcon({ className = 'w-5 h-5' }) {
-  return <JrpgItemSprite posX={50} posY={75.5} label="อัญมณีวิถีมาร" className={className} />;
+  return <IconImage src="/icons/soul_gem.png" label="เศษวิญญาณ" className={className} />;
 }
 
 export function PixelCrownIcon({ className = 'w-5 h-5' }) {
@@ -341,7 +330,7 @@ export function PixelGuildIcon({ className = 'w-5 h-5' }) {
 }
 
 export function PixelMaskIcon({ className = 'w-5 h-5' }) {
-  return <JrpgItemSprite posX={73.5} posY={75.5} label="หน้ากากฮอลโลว์" className={className} />;
+  return <IconImage src="/icons/hollow_mask.png" label="หน้ากากฮอลโลว์" className={className} />;
 }
 
 export function PixelBagIcon({ className = 'w-5 h-5' }) {
@@ -354,6 +343,59 @@ export function PixelBagIcon({ className = 'w-5 h-5' }) {
       <rect x="3" y="6" width="10" height="3" fill="#d97706" />
       <rect x="7" y="8" width="2" height="3" fill="#facc15" />
       <rect x="4" y="12" width="8" height="1" fill="#92400e" />
+    </svg>
+  );
+}
+
+/**
+ * กุญแจวิญญาณ (Spirit Seal Lock) - แม่กุญแจผนึกวิญญาณสีม่วง-ฟ้าเรืองแสงสไตล์พิกเซล
+ */
+export function PixelSpiritLockIcon({ className = 'w-6 h-6' }) {
+  return (
+    <svg
+      viewBox="0 0 20 22"
+      shapeRendering="crispEdges"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      role="img"
+      aria-label="กุญแจวิญญาณ"
+      className={`inline-block shrink-0 select-none ${className}`}
+    >
+      {/* Spirit wisp flames around lock */}
+      <rect x="9" y="0" width="2" height="1" fill="#67e8f9" />
+      <rect x="2" y="8" width="1" height="3" fill="#a855f7" />
+      <rect x="17" y="8" width="1" height="3" fill="#a855f7" />
+      <rect x="1" y="12" width="1" height="2" fill="#38bdf8" />
+      <rect x="18" y="12" width="1" height="2" fill="#38bdf8" />
+
+      {/* Ornate spirit-steel shackle */}
+      <rect x="6" y="2" width="8" height="2" fill="#0f0a1a" />
+      <rect x="7" y="2" width="6" height="1" fill="#67e8f9" />
+      <rect x="5" y="3" width="2" height="6" fill="#0f0a1a" />
+      <rect x="13" y="3" width="2" height="6" fill="#0f0a1a" />
+      <rect x="6" y="3" width="1" height="6" fill="#cbd5e1" />
+      <rect x="13" y="3" width="1" height="6" fill="#94a3b8" />
+      <rect x="7" y="3" width="6" height="1" fill="#e2e8f0" />
+
+      {/* Padlock dark obsidian & gold rune frame */}
+      <rect x="3" y="8" width="14" height="12" rx="1" fill="#090612" />
+      <rect x="4" y="9" width="12" height="10" fill="#1e1633" />
+      <rect x="4" y="9" width="12" height="1" fill="#facc15" />
+      <rect x="4" y="18" width="12" height="1" fill="#a855f7" />
+      <rect x="4" y="9" width="1" height="10" fill="#d97706" />
+      <rect x="15" y="9" width="1" height="10" fill="#9333ea" />
+
+      {/* Spirit corner rivets */}
+      <rect x="5" y="10" width="1" height="1" fill="#67e8f9" />
+      <rect x="14" y="10" width="1" height="1" fill="#67e8f9" />
+      <rect x="5" y="17" width="1" height="1" fill="#c084fc" />
+      <rect x="14" y="17" width="1" height="1" fill="#c084fc" />
+
+      {/* Glowing cyan soul-flame keyhole */}
+      <rect x="8" y="11" width="4" height="3" fill="#22d3ee" />
+      <rect x="9" y="11" width="2" height="2" fill="#ecfeff" />
+      <rect x="9" y="14" width="2" height="3" fill="#38bdf8" />
+      <rect x="9" y="16" width="2" height="1" fill="#a5f3fc" />
     </svg>
   );
 }

@@ -7,7 +7,7 @@ import {
 } from './gameEconomy';
 import { KIDO_SCROLL_CATEGORIES, getScrollEffectiveStats } from './kidoScrolls';
 
-export const INVENTORY_MAX_SLOTS = 100;
+export const INVENTORY_MAX_SLOTS = 300;
 
 export const INVENTORY_TABS = [
   { id: 'all', label: 'ทั้งหมด' },

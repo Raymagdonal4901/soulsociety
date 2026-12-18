@@ -23,7 +23,7 @@ import { getMaskEvolutionStats, getUnitDisplayStats } from '../utils/gameEconomy
 import { MeridianNodesModal } from './MeridianNodesModal';
 import { TeamManageModal } from './TeamManageModal';
 import { ZoneSelectionModal } from './ZoneSelectionModal';
-import { resolveWeaponDisplay } from '../data/weapons';
+import { canUnitEquipWeapon, resolveWeaponDisplay } from '../data/weapons';
 import { getRarityVisual } from '../data/rarityEffects';
 import seireiteiLobbyBackdrop from '../assets/images/seireitei_lobby_backdrop_1796697510009.jpg';
 import {
@@ -262,9 +262,13 @@ export function MainLobbyScreen({
     ? enrichedUnits.find((u) => (u.instanceId || u.id) === selectedInspectUnitId) || null
     : null;
 
-  const activeSquadUnits = enrichedUnits.filter(
-    (unit) => squadIds.includes(unit.instanceId || unit.id) && !unit.isStaked
-  );
+  const orderedTeamIds =
+    battleLineupIds && battleLineupIds.length > 0 ? battleLineupIds : squadIds;
+  const activeSquadUnits = orderedTeamIds
+    .map((id) =>
+      enrichedUnits.find((unit) => (unit.instanceId || unit.id) === id && !unit.isStaked)
+    )
+    .filter(Boolean);
   const squadSlotUnits = Array.from({ length: 5 }, (_, index) => {
     const slotId = squadSlotIds[index];
     return slotId == null
@@ -292,6 +296,10 @@ export function MainLobbyScreen({
 
   const handleEquipWeaponToUnit = (unit, weapon) => {
     if (!setAllUnits || !setWeapons || !unit) return;
+    if (weapon && !canUnitEquipWeapon(unit, weapon)) {
+      setToastMsg(`ตัวละครนี้ถือได้เฉพาะอาวุธประจำตัวของตัวเอง`);
+      return;
+    }
     const uid = unit.instanceId || unit.id;
     const wid = weapon ? (weapon.instanceId || weapon.id) : null;
     const isAlreadyEquipped = wid && (unit.equippedWeaponId === wid || unit.equippedWeapon?.instanceId === wid || unit.equippedWeapon?.id === wid);
@@ -334,17 +342,13 @@ export function MainLobbyScreen({
 
   const handleEquipMaskToUnit = (unit, mask) => {
     if (!setAllUnits || !setMasks || !unit) return;
-    if (mask && !canUnitEquipMask(unit)) {
-      setToastMsg('อารันคาร์ไม่สามารถสวมหน้ากากฮอลโลว์เสริมได้');
-      return;
-    }
-    if (mask && !canUnitEquipMask(unit, mask)) {
-      setToastMsg(`ไม่สามารถใส่หน้ากากของคนอื่นได้! หน้ากากนี้เป็นของ ${mask.ownerName || 'ตัวละครอื่น'}`);
+    if (mask) {
+      setToastMsg('ไม่สามารถกดสวมใส่หน้ากากฮอลโลว์ในหน้านี้ได้ (ใช้งานผ่านปุ่มหน้ากากในฉากต่อสู้)');
       return;
     }
     const uid = unit.instanceId || unit.id;
-    const mid = mask ? (mask.instanceId || mask.id) : null;
-    const isAlreadyEquipped = mid && (unit.equippedMaskId === mid || unit.equippedMask?.instanceId === mid || unit.equippedMask?.id === mid);
+    const mid = null;
+    const isAlreadyEquipped = false;
 
     setAllUnits((prev) =>
       prev.map((u) => {
@@ -454,7 +458,7 @@ export function MainLobbyScreen({
   };
 
   return (
-    <div className="relative w-full h-screen overflow-hidden bg-[#09070f] select-none flex flex-col justify-between">
+    <div className="relative w-full h-[100dvh] overflow-hidden bg-[#09070f] select-none flex flex-col justify-between">
       {/* BACKGROUND */}
       <div className="absolute inset-0 z-0 bg-gradient-to-b from-[#1a1636] via-[#2b1f44] to-[#1a1324]">
         <AnimatedLobbyBackdrop
@@ -476,125 +480,200 @@ export function MainLobbyScreen({
       )}
 
       {/* ============================================================== */}
-      {/* ZONE 1: TOP HUD (Profile + Energy + $SOUL + Wallet Status)     */}
+      {/* ZONE 1: TOP HUD (Responsive Mobile Portrait / Landscape / PC)  */}
       {/* ============================================================== */}
-      <header className="relative z-30 w-full px-3 sm:px-4 py-2 bg-[#141024]/95 border-b-2 border-[#FACC15]/80 shadow-[0_4px_20px_rgba(0,0,0,0.8)] flex flex-wrap items-center justify-between gap-2 text-xs">
-        {/* Left: Player Profile & Rank */}
-        <button
-          type="button"
-          onClick={() => leaderUnit && handleCharacterClick(leaderUnit)}
-          className="flex items-center gap-2.5 rounded-lg bg-[#231D3B] border border-[#FACC15]/75 hover:border-[#FACC15] px-2.5 py-1 cursor-pointer transition text-left"
-          title="ดูข้อมูลหัวหน้าหน่วย"
-        >
-          <div className="w-10 h-10 rounded-md bg-[#141024] border border-[#FACC15]/80 overflow-hidden flex items-center justify-center shrink-0">
-            {leaderUnit ? (
-              <CharacterAvatar char={leaderUnit} sizeClass="w-10 h-10" noMargin />
-            ) : (
-              <SoulSealIcon className="w-8 h-8" />
-            )}
-          </div>
-          <div className="min-w-[92px]">
-            <div className="text-xs sm:text-sm font-black text-white leading-tight">
-              หัวหน้าหน่วย
+      <header className="relative z-30 w-full safe-top safe-x pb-1.5 sm:py-2 bg-[#141024]/95 border-b-2 border-[#FACC15]/80 shadow-[0_4px_20px_rgba(0,0,0,0.8)] lobby-landscape-header">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-1.5 md:gap-2 text-xs">
+          {/* Row 1 on mobile: Profile + $SOUL + System Icons */}
+          <div className="flex items-center justify-between gap-1.5 min-w-0 md:contents">
+            {/* Left: Player Profile & Rank */}
+            <button
+              type="button"
+              onClick={() => leaderUnit && handleCharacterClick(leaderUnit)}
+              className="flex items-center gap-1.5 sm:gap-2.5 rounded-lg bg-[#231D3B] border border-[#FACC15]/75 hover:border-[#FACC15] px-1.5 sm:px-2.5 py-1 cursor-pointer transition text-left shrink-0"
+              title="ดูข้อมูลหัวหน้าหน่วย"
+            >
+              <div className="w-7 h-7 sm:w-9 sm:h-9 md:w-10 md:h-10 rounded-md bg-[#141024] border border-[#FACC15]/80 overflow-hidden flex items-center justify-center shrink-0">
+                {leaderUnit ? (
+                  <CharacterAvatar char={leaderUnit} sizeClass="w-7 h-7 sm:w-9 sm:h-9 md:w-10 md:h-10" noMargin />
+                ) : (
+                  <SoulSealIcon className="w-6 h-6 sm:w-8 sm:h-8" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] sm:text-xs md:text-sm font-black text-white leading-tight truncate">
+                  หัวหน้าหน่วย
+                </div>
+                <div className="text-[10px] sm:text-[11px] font-bold text-[#FACC15] leading-tight whitespace-nowrap">
+                  ({highestRank}-Rank) · LV.11
+                </div>
+              </div>
+            </button>
+
+            {/* Mobile-only compact $SOUL + 4 icon buttons on Row 1 */}
+            <div className="flex md:hidden items-center gap-1 min-w-0 shrink-0">
+              <div className="rounded-md bg-[#231D3B] border border-[#FACC15]/75 px-2 py-1 flex items-center gap-1 font-black text-[11px] text-[#FACC15] tabular-nums whitespace-nowrap">
+                <PixelCoinIcon className="w-3.5 h-3.5 shrink-0" />
+                <span>{tokens.toLocaleString()}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMailModal(true)}
+                className="relative rounded-md bg-[#231D3B] border border-purple-400/50 p-1.5 cursor-pointer"
+                title="กล่องจดหมาย"
+              >
+                <PixelMailIcon className="w-3.5 h-3.5" />
+                <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-rose-600 border border-white rounded-sm text-white text-[9px] font-bold flex items-center justify-center">
+                  1
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowChatModal(true)}
+                className="rounded-md bg-[#231D3B] border border-purple-400/50 p-1.5 cursor-pointer"
+                title="แชทโลก"
+              >
+                <PixelChatIcon className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenCodex?.('all')}
+                className="rounded-md bg-[#231D3B] border border-purple-400/50 p-1.5 text-amber-200 cursor-pointer"
+                title="สารานุกรมเซเรเทย์"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowGuideModal(true)}
+                className="rounded-md bg-[#231D3B] border border-purple-400/50 p-1.5 text-amber-300 cursor-pointer"
+                title="คู่มือระบบ"
+              >
+                <Menu className="w-3.5 h-3.5" />
+              </button>
             </div>
-            <div className="text-[11px] font-bold text-[#FACC15] leading-tight">
-              ({highestRank}-Rank) · LV.11
+          </div>
+
+          {/* Row 2 on mobile (Center + Right on desktop): Energy Bar + Wallet */}
+          <div className="flex items-center justify-between gap-1.5 min-w-0 md:contents">
+            {/* Center: Energy Bar */}
+            <div className="flex-1 md:flex-none min-w-0">
+              <EnergyBar
+                variant="compact"
+                energyState={energyState}
+                tokens={tokens}
+                maskFragments={resources.hollowMaskFragments || 0}
+                error={energyError}
+                loading={energyActionLoading}
+                onRefill={onRefillEnergy}
+              />
+            </div>
+
+            {/* Mobile-only compact Wallet pill */}
+            <button
+              type="button"
+              onClick={() => onToggleWallet?.()}
+              className="flex md:hidden items-center gap-1 rounded-md bg-[#231D3B] border border-[#FACC15]/70 px-2 py-1 text-[10px] font-bold text-slate-100 cursor-pointer shrink-0"
+              title={walletConnected ? 'คลิกเพื่อสลับสถานะ Wallet' : 'คลิกเพื่อเชื่อมต่อ Wallet'}
+            >
+              <Wallet className="w-3 h-3 text-[#FACC15] shrink-0" />
+              <span className="tabular-nums">{walletConnected ? shortWalletAddress : 'Wallet'}</span>
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  walletConnected
+                    ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.95)]'
+                    : 'bg-slate-500'
+                }`}
+              />
+            </button>
+
+            {/* Desktop Right: $SOUL + Wallet + System Shortcuts */}
+            <div className="hidden md:flex items-center gap-1.5 lg:gap-2 shrink-0">
+              <div className="rounded-lg bg-[#231D3B] border border-[#FACC15]/75 px-2.5 py-1.5 flex items-center gap-1.5 font-black text-[#FACC15] tabular-nums whitespace-nowrap">
+                <PixelCoinIcon className="w-4 h-4 shrink-0" />
+                <span>{tokens.toLocaleString()} $SOUL</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onToggleWallet?.()}
+                className="rounded-lg bg-[#231D3B] border border-[#FACC15]/70 hover:border-[#FACC15] px-2.5 py-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-100 cursor-pointer transition whitespace-nowrap"
+                title={walletConnected ? 'คลิกเพื่อสลับสถานะ Wallet' : 'คลิกเพื่อเชื่อมต่อ Wallet'}
+              >
+                <Wallet className="w-3.5 h-3.5 text-[#FACC15]" />
+                <span className="tabular-nums">{walletConnected ? shortWalletAddress : 'เชื่อมต่อ Wallet'}</span>
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    walletConnected
+                      ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]'
+                      : 'bg-slate-500'
+                  }`}
+                />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowMailModal(true)}
+                className="relative rounded-md bg-[#231D3B] border border-purple-400/50 hover:border-[#FACC15] p-1.5 cursor-pointer"
+                title="กล่องจดหมาย"
+              >
+                <PixelMailIcon className="w-4 h-4" />
+                <span className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-rose-600 border border-white rounded-sm text-white text-[10px] font-bold flex items-center justify-center">
+                  1
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowChatModal(true)}
+                className="rounded-md bg-[#231D3B] border border-purple-400/50 hover:border-[#FACC15] p-1.5 cursor-pointer"
+                title="แชทโลก"
+              >
+                <PixelChatIcon className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onOpenCodex?.('all')}
+                className="rounded-md bg-[#231D3B] border border-purple-400/50 hover:border-[#FACC15] px-2 py-1.5 text-amber-200 flex items-center gap-1 cursor-pointer"
+                title="สารานุกรมเซเรเทย์"
+              >
+                <BookOpen className="w-4 h-4 text-amber-300" />
+                <span className="hidden xl:inline font-bold">สารานุกรม</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowGuideModal(true)}
+                className="rounded-md bg-[#231D3B] border border-purple-400/50 hover:border-[#FACC15] p-1.5 text-amber-300 cursor-pointer"
+                title="คู่มือระบบ"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
             </div>
           </div>
-        </button>
-
-        {/* Center: Energy Bar (20/20 + Countdown Timer + Refill Button) */}
-        <EnergyBar
-          variant="compact"
-          energyState={energyState}
-          tokens={tokens}
-          maskFragments={resources.hollowMaskFragments || 0}
-          error={energyError}
-          loading={energyActionLoading}
-          onRefill={onRefillEnergy}
-        />
-
-        {/* Right: $SOUL Balance + Wallet Status (0x...) + System Shortcuts */}
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
-          <div className="rounded-lg bg-[#231D3B] border border-[#FACC15]/75 px-2.5 py-1.5 flex items-center gap-1.5 font-black text-[#FACC15] tabular-nums">
-            <PixelCoinIcon className="w-4 h-4 shrink-0" />
-            <span>{tokens.toLocaleString()} $SOUL</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onToggleWallet?.()}
-            className="rounded-lg bg-[#231D3B] border border-[#FACC15]/70 hover:border-[#FACC15] px-2.5 py-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-100 cursor-pointer transition"
-            title={walletConnected ? 'คลิกเพื่อสลับสถานะ Wallet' : 'คลิกเพื่อเชื่อมต่อ Wallet'}
-          >
-            <Wallet className="w-3.5 h-3.5 text-[#FACC15]" />
-            <span className="tabular-nums">{walletConnected ? shortWalletAddress : 'เชื่อมต่อ Wallet'}</span>
-            <span
-              className={`w-2 h-2 rounded-full ${
-                walletConnected
-                  ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]'
-                  : 'bg-slate-500'
-              }`}
-            />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowMailModal(true)}
-            className="relative rounded-md bg-[#231D3B] border border-purple-400/50 hover:border-[#FACC15] p-1.5 cursor-pointer"
-            title="กล่องจดหมาย"
-          >
-            <PixelMailIcon className="w-4 h-4" />
-            <span className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-rose-600 border border-white rounded-sm text-white text-[10px] font-bold flex items-center justify-center">
-              1
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowChatModal(true)}
-            className="rounded-md bg-[#231D3B] border border-purple-400/50 hover:border-[#FACC15] p-1.5 cursor-pointer"
-            title="แชทโลก"
-          >
-            <PixelChatIcon className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenCodex?.('all')}
-            className="rounded-md bg-[#231D3B] border border-purple-400/50 hover:border-[#FACC15] px-2 py-1.5 text-amber-200 flex items-center gap-1 cursor-pointer"
-            title="สารานุกรมเซเรเทย์"
-          >
-            <BookOpen className="w-4 h-4 text-amber-300" />
-            <span className="hidden xl:inline font-bold">สารานุกรม</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowGuideModal(true)}
-            className="rounded-md bg-[#231D3B] border border-purple-400/50 hover:border-[#FACC15] p-1.5 text-amber-300 cursor-pointer"
-            title="คู่มือระบบ"
-          >
-            <Menu className="w-4 h-4" />
-          </button>
         </div>
       </header>
 
       {/* ============================================================== */}
-      {/* ZONE 2: LEFT QUICK MENU & TOP-RIGHT TICKER                     */}
+      {/* ZONE 2: LEFT QUICK MENU (Compact Icon Rail on Mobile, Full PC) */}
       {/* ============================================================== */}
-      <div className="relative z-20 flex items-start justify-between px-3 sm:px-4 pt-3 pointer-events-none">
-        {/* Left Quick Menu (3 Gold-Bordered RPG Cards) */}
-        <div className="pointer-events-auto flex flex-col gap-2 w-48 sm:w-56">
+      <div className="relative z-20 flex items-start justify-between px-2 sm:px-4 pt-2 sm:pt-3 pointer-events-none">
+        {/* Left Quick Menu: Compact square icon rail on mobile so heroes stay 100% visible */}
+        <div className="pointer-events-auto flex flex-col gap-1.5 sm:gap-2 w-14 md:w-56">
           <button
             type="button"
             onClick={() => setShowLuckyBoxModal(true)}
-            className="group rounded-lg bg-[#141024]/92 hover:bg-[#231D3B] border-2 border-[#FACC15]/75 hover:border-[#FACC15] px-3 py-2 flex items-center gap-2.5 text-left shadow-[0_4px_16px_rgba(0,0,0,0.75)] cursor-pointer transition"
+            className="group rounded-lg bg-[#141024]/92 hover:bg-[#231D3B] border border-[#FACC15]/75 md:border-2 hover:border-[#FACC15] p-1.5 md:px-3 md:py-2 flex flex-col md:flex-row items-center gap-0.5 md:gap-2.5 text-center md:text-left shadow-[0_4px_16px_rgba(0,0,0,0.75)] cursor-pointer transition"
+            title="กล่องสุ่มนำโชค (รีเซ็ต 07:00)"
           >
-            <div className="w-9 h-9 rounded-md bg-[#231D3B] border border-[#FACC15]/60 flex items-center justify-center shrink-0">
-              <PixelGiftIcon className="w-6 h-6" />
+            <div className="w-8 h-8 md:w-9 md:h-9 rounded-md bg-[#231D3B] border border-[#FACC15]/60 flex items-center justify-center shrink-0">
+              <PixelGiftIcon className="w-5 h-5 md:w-6 md:h-6" />
             </div>
-            <div className="min-w-0">
+            <span className="md:hidden text-[9px] font-black text-amber-200 leading-tight truncate w-full">
+              สุ่มฟรี
+            </span>
+            <div className="hidden md:block min-w-0">
               <div className="text-xs sm:text-sm font-black text-white group-hover:text-[#FACC15] truncate">
                 กล่องสุ่มนำโชค
               </div>
@@ -607,12 +686,16 @@ export function MainLobbyScreen({
           <button
             type="button"
             onClick={() => setShowDailyQuestsModal(true)}
-            className="group rounded-lg bg-[#141024]/92 hover:bg-[#231D3B] border-2 border-[#FACC15]/75 hover:border-[#FACC15] px-3 py-2 flex items-center gap-2.5 text-left shadow-[0_4px_16px_rgba(0,0,0,0.75)] cursor-pointer transition"
+            className="group relative rounded-lg bg-[#141024]/92 hover:bg-[#231D3B] border border-[#FACC15]/75 md:border-2 hover:border-[#FACC15] p-1.5 md:px-3 md:py-2 flex flex-col md:flex-row items-center gap-0.5 md:gap-2.5 text-center md:text-left shadow-[0_4px_16px_rgba(0,0,0,0.75)] cursor-pointer transition"
+            title={`ภารกิจรายวัน (${Object.keys(claimedDailyQuests).length}/3)`}
           >
-            <div className="w-9 h-9 rounded-md bg-[#231D3B] border border-[#FACC15]/60 flex items-center justify-center shrink-0">
-              <ClipboardList className="w-5 h-5 text-amber-300" />
+            <div className="w-8 h-8 md:w-9 md:h-9 rounded-md bg-[#231D3B] border border-[#FACC15]/60 flex items-center justify-center shrink-0">
+              <ClipboardList className="w-4 h-4 md:w-5 md:h-5 text-amber-300" />
             </div>
-            <div className="min-w-0">
+            <span className="md:hidden text-[9px] font-black text-emerald-300 leading-tight truncate w-full">
+              ภารกิจ
+            </span>
+            <div className="hidden md:block min-w-0">
               <div className="text-xs sm:text-sm font-black text-white group-hover:text-[#FACC15] truncate">
                 ภารกิจรายวัน
               </div>
@@ -641,12 +724,16 @@ export function MainLobbyScreen({
                 onOpenDivisionModal(11);
               }
             }}
-            className="group rounded-lg bg-[#141024]/92 hover:bg-[#231D3B] border-2 border-[#FACC15]/75 hover:border-[#FACC15] px-3 py-2 flex items-center gap-2.5 text-left shadow-[0_4px_16px_rgba(0,0,0,0.75)] cursor-pointer transition"
+            className="group rounded-lg bg-[#141024]/92 hover:bg-[#231D3B] border border-[#FACC15]/75 md:border-2 hover:border-[#FACC15] p-1.5 md:px-3 md:py-2 flex flex-col md:flex-row items-center gap-0.5 md:gap-2.5 text-center md:text-left shadow-[0_4px_16px_rgba(0,0,0,0.75)] cursor-pointer transition"
+            title="ปราบบอสประจำวัน"
           >
-            <div className="w-9 h-9 rounded-md bg-[#231D3B] border border-rose-400/60 flex items-center justify-center shrink-0">
-              <PixelSkullIcon className="w-6 h-6" />
+            <div className="w-8 h-8 md:w-9 md:h-9 rounded-md bg-[#231D3B] border border-rose-400/60 flex items-center justify-center shrink-0">
+              <PixelSkullIcon className="w-5 h-5 md:w-6 md:h-6" />
             </div>
-            <div className="min-w-0">
+            <span className="md:hidden text-[9px] font-black text-rose-300 leading-tight truncate w-full">
+              บอส
+            </span>
+            <div className="hidden md:block min-w-0">
               <div className="text-xs sm:text-sm font-black text-white group-hover:text-[#FACC15] truncate">
                 ปราบบอสประจำวัน
               </div>
@@ -680,7 +767,7 @@ export function MainLobbyScreen({
       {/* ============================================================== */}
       {/* ZONE 3: 5-CHARACTER SHOWCASE STAGE                             */}
       {/* ============================================================== */}
-      <div className="relative z-10 flex-1 w-full max-w-6xl mx-auto flex items-center justify-center pointer-events-none">
+      <div className="relative z-10 flex-1 min-h-0 w-full max-w-6xl mx-auto flex items-center justify-center pointer-events-none">
         {STAGE_SLOTS.map((slot, idx) => {
           const unit = squadSlotUnits[idx];
           const isCenter = idx === 2;
@@ -697,36 +784,38 @@ export function MainLobbyScreen({
                 transform: `translate(-50%, -50%) scale(${slot.scale})`,
                 zIndex: slot.z,
               }}
-              className="pointer-events-none"
+              className="pointer-events-none lobby-landscape-stage-slot"
             >
               {unit ? (
                 <div
                   onClick={() => handleCharacterClick(unit)}
                   className="pointer-events-auto cursor-pointer group relative flex flex-col items-center transition-transform hover:-translate-y-2 select-none"
                 >
-                  <div className="relative z-10 flex flex-col items-center mb-1 transition-transform group-hover:scale-105">
-                    <span className={`rounded-sm px-2 py-0.5 text-[10px] font-black leading-none border ${
+                  <div className="relative z-10 flex flex-col items-center mb-0.5 sm:mb-1 transition-transform group-hover:scale-105">
+                    <span className={`rounded-sm px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-black leading-none border ${
                       rarityVisual.isRainbow
                         ? 'ur-rainbow-badge border-white/80 tracking-[0.18em] shadow-[0_0_10px_rgba(244,114,182,0.75)]'
                         : rarityVisual.badgeClass
                     }`}>
                       {unit.rarity}
                     </span>
-                    <div className={`pixel-frame-dark px-2.5 py-0.5 flex items-center gap-1.5 text-[11px] tabular-nums ${
+                    <div className={`pixel-frame-dark px-1.5 sm:px-2.5 py-0.5 flex items-center gap-1 sm:gap-1.5 text-[9px] sm:text-[11px] tabular-nums ${
                       unit.rarity === 'UR'
                         ? 'font-black text-white tracking-wide drop-shadow-[0_1px_2px_rgba(15,23,42,1)]'
                         : 'font-bold text-white'
                     }`}>
                       <span className="text-amber-300">Lv.{unit.level || 1}</span>
-                      <span className="truncate max-w-[92px]">{unit.name.split(' ')[0]}</span>
+                      <span className="truncate max-w-[60px] sm:max-w-[92px]">{unit.name.split(' ')[0]}</span>
                     </div>
                   </div>
                   <div className={`relative z-10 ${isClicked ? 'animate-bounce' : ''}`}>
-                    <CharacterAvatar
-                      char={unit}
-                      animated={true}
-                      sizeClass={isCenter ? 'w-24 h-24 sm:w-28 sm:h-28' : 'w-20 h-20 sm:w-24 sm:h-24'}
-                    />
+                    <div className={unit.faction === 'captain' ? '' : '-scale-x-100'}>
+                      <CharacterAvatar
+                        char={unit}
+                        animated={true}
+                        sizeClass={isCenter ? 'w-20 h-20 sm:w-28 sm:h-28' : 'w-16 h-16 sm:w-24 sm:h-24'}
+                      />
+                    </div>
                     <button
                       type="button"
                       onClick={(event) => {
@@ -736,9 +825,9 @@ export function MainLobbyScreen({
                       }}
                       aria-label={`เปลี่ยนตัวละครในช่องที่ ${idx + 1}`}
                       title={`เปลี่ยนตัวละครในช่องที่ ${idx + 1}`}
-                      className="pointer-events-auto absolute -right-2 top-1 z-20 flex h-7 w-7 items-center justify-center rounded-full border border-amber-200 bg-slate-950/90 text-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.65)] transition hover:scale-110 hover:bg-amber-500 hover:text-slate-950 cursor-pointer"
+                      className="pointer-events-auto absolute -right-1.5 sm:-right-2 top-0.5 sm:top-1 z-20 flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full border border-amber-200 bg-slate-950/90 text-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.65)] transition hover:scale-110 hover:bg-amber-500 hover:text-slate-950 cursor-pointer"
                     >
-                      <RefreshCw className="h-4 w-4" />
+                      <RefreshCw className="h-3 w-3 sm:h-4 sm:w-4" />
                     </button>
                   </div>
                 </div>
@@ -751,9 +840,9 @@ export function MainLobbyScreen({
                   }}
                   aria-label={`เพิ่มตัวละครในช่องที่ ${idx + 1}`}
                   title={`เพิ่มตัวละครในช่องที่ ${idx + 1}`}
-                  className="pointer-events-auto group flex h-12 w-12 items-center justify-center rounded-full border-2 border-cyan-200/80 bg-slate-950/85 text-cyan-100 shadow-[0_0_16px_rgba(34,211,238,0.6)] cursor-pointer transition-all hover:scale-110 hover:border-white hover:bg-cyan-900/80 hover:shadow-[0_0_26px_rgba(34,211,238,0.9)]"
+                  className="pointer-events-auto group flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full border-2 border-cyan-200/80 bg-slate-950/85 text-cyan-100 shadow-[0_0_16px_rgba(34,211,238,0.6)] cursor-pointer transition-all hover:scale-110 hover:border-white hover:bg-cyan-900/80 hover:shadow-[0_0_26px_rgba(34,211,238,0.9)]"
                 >
-                  <Plus className="h-8 w-8" strokeWidth={3} />
+                  <Plus className="h-6 w-6 sm:h-8 sm:w-8" strokeWidth={3} />
                 </button>
               )}
             </div>
@@ -762,26 +851,26 @@ export function MainLobbyScreen({
       </div>
 
       {/* ============================================================== */}
-      {/* ZONE 4: 13 DIVISIONS PIXEL SIDE DRAWER                         */}
+      {/* ZONE 4: 13 DIVISIONS SIDE DRAWER (Right edge on Mobile, Left PC)*/}
       {/* ============================================================== */}
-      <div className="absolute left-0 top-1/2 -translate-y-1/2 z-40">
+      <div className="absolute right-0 md:left-0 md:right-auto top-[45%] md:top-1/2 -translate-y-1/2 z-40">
         <button
           type="button"
           onClick={() => setIsDrawerOpen(!isDrawerOpen)}
-          className="rounded-r-xl bg-[#1B1531]/95 hover:bg-[#231D3B] border-y-2 border-r-2 border-[#FACC15]/80 text-[#FACC15] py-3 px-2 flex flex-col items-center gap-1.5 shadow-[0_4px_18px_rgba(0,0,0,0.65)] cursor-pointer transition"
+          className="rounded-l-xl md:rounded-l-none md:rounded-r-xl bg-[#1B1531]/95 hover:bg-[#231D3B] border-y-2 border-l-2 md:border-l-0 md:border-r-2 border-[#FACC15]/80 text-[#FACC15] py-2.5 sm:py-3 px-1.5 sm:px-2 flex flex-col items-center gap-1 sm:gap-1.5 shadow-[0_4px_18px_rgba(0,0,0,0.65)] cursor-pointer transition"
           title="13 หน่วยพิทักษ์เซเรเทย์"
         >
-          <PixelToriiIcon className="w-5 h-5" />
-          <span className="[writing-mode:vertical-lr] tracking-widest text-[10px] font-black">
+          <PixelToriiIcon className="w-4 h-4 sm:w-5 sm:h-5" />
+          <span className="[writing-mode:vertical-lr] tracking-widest text-[9px] sm:text-[10px] font-black">
             13 หน่วย
           </span>
           <ChevronRight
-            className={`w-3.5 h-3.5 transition-transform ${isDrawerOpen ? 'rotate-180' : ''}`}
+            className={`w-3.5 h-3.5 transition-transform rotate-180 md:rotate-0 ${isDrawerOpen ? 'md:rotate-180 !rotate-0' : ''}`}
           />
         </button>
 
         {isDrawerOpen && (
-          <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 w-72 sm:w-80 pixel-frame p-3 space-y-2 max-h-[82vh] overflow-y-auto z-50">
+          <div className="absolute right-full md:left-full md:right-auto top-1/2 -translate-y-1/2 mr-2 md:mr-0 md:ml-2 w-[78vw] max-w-xs sm:w-80 pixel-frame p-3 space-y-2 max-h-[75dvh] overflow-y-auto z-50">
             <div className="flex items-center justify-between border-b-2 border-[#352a48] pb-2">
               <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
                 <PixelToriiIcon className="w-4 h-4" />
@@ -842,24 +931,24 @@ export function MainLobbyScreen({
       </div>
 
       {/* ============================================================== */}
-      {/* ZONE 5: BOTTOM NAVIGATION DOCK (Dark Purple #141024 + Gold)    */}
+      {/* ZONE 5: BOTTOM NAVIGATION DOCK (Mobile 2-Tier / Desktop 1-Row) */}
       {/* ============================================================== */}
-      <footer className="relative z-30 w-full px-3 sm:px-5 py-2 bg-[#141024]/95 border-t-2 border-[#FACC15]/85 shadow-[0_-6px_24px_rgba(0,0,0,0.85)] flex flex-wrap items-center justify-between gap-2.5">
-        {/* Left: 8 Uniform Dock Items Closely Aligned */}
-        <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto pb-0.5">
+      <footer className="relative z-30 w-full safe-x safe-bottom pt-1.5 sm:py-2 bg-[#141024]/95 border-t-2 border-[#FACC15]/85 shadow-[0_-6px_24px_rgba(0,0,0,0.85)] flex flex-col-reverse lg:flex-row lg:items-center lg:justify-between gap-1.5 lg:gap-2.5 lobby-landscape-footer">
+        {/* Left/Bottom: 8 Uniform Dock Items with hidden scrollbar & zero text collisions */}
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar w-full lg:w-auto py-0.5">
           <button
             type="button"
             onClick={() => {
               setSelectedSquadSlotIndex(null);
               setShowTeamModal(true);
             }}
-            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            className="group w-[60px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-0.5 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
             title="จัดทีม (สูงสุด 5 ตัว)"
           >
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
               <img src="/icons/dock/team.png" alt="จัดทีม" className="w-full h-full object-cover" />
             </div>
-            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
+            <span className="text-[10px] sm:text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none truncate w-full text-center">
               จัดทีม
             </span>
           </button>
@@ -867,14 +956,14 @@ export function MainLobbyScreen({
           <button
             type="button"
             onClick={() => onOpenInventoryModal?.()}
-            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            className="group w-[60px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-0.5 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
             title="คลังเก็บของ / กระเป๋าอุปกรณ์"
           >
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
               <img src="/icons/dock/bag.png" alt="คลังเก็บของ" className="w-full h-full object-cover" />
             </div>
-            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
-              คลังเก็บของ
+            <span className="text-[10px] sm:text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none truncate w-full text-center">
+              คลังของ
             </span>
           </button>
 
@@ -885,14 +974,14 @@ export function MainLobbyScreen({
                 activeSquadUnits[0]?.instanceId || activeSquadUnits[0]?.id || '__default__'
               )
             }
-            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            className="group w-[60px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-0.5 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
             title="เปิดจุดชีพจรวิญญาณ 7 จุด"
           >
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
               <img src="/icons/dock/meridian.png" alt="ชีพจรวิญญาณ" className="w-full h-full object-cover" />
             </div>
-            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
-              ชีพจรวิญญาณ
+            <span className="text-[10px] sm:text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none truncate w-full text-center">
+              ชีพจร
             </span>
           </button>
 
@@ -901,13 +990,13 @@ export function MainLobbyScreen({
             onClick={() =>
               onOpenMarketplaceModal ? onOpenMarketplaceModal() : onOpenDivisionModal(8)
             }
-            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            className="group w-[60px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-0.5 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
             title="ตลาดซื้อขาย NFT & ร้านค้าวิญญาณ"
           >
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
               <img src="/icons/dock/market.png" alt="ตลาด NFT" className="w-full h-full object-cover" />
             </div>
-            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
+            <span className="text-[10px] sm:text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none truncate w-full text-center">
               ตลาด NFT
             </span>
           </button>
@@ -915,13 +1004,13 @@ export function MainLobbyScreen({
           <button
             type="button"
             onClick={() => onOpenDivisionModal(12)}
-            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            className="group w-[60px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-0.5 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
             title="โรงหลอม & หน้ากาก (หน่วย 12)"
           >
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
               <img src="/icons/dock/weapon.png" alt="อาวุธ" className="w-full h-full object-cover" />
             </div>
-            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
+            <span className="text-[10px] sm:text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none truncate w-full text-center">
               อาวุธ
             </span>
           </button>
@@ -929,13 +1018,13 @@ export function MainLobbyScreen({
           <button
             type="button"
             onClick={() => onOpenDivisionModal(1)}
-            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            className="group w-[60px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-0.5 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
             title="ประตูเซ็นไกมง (หน่วย 1)"
           >
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
               <img src="/icons/dock/gacha.png" alt="สุ่ม" className="w-full h-full object-cover" />
             </div>
-            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
+            <span className="text-[10px] sm:text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none truncate w-full text-center">
               สุ่ม
             </span>
           </button>
@@ -943,10 +1032,10 @@ export function MainLobbyScreen({
           <button
             type="button"
             onClick={() => onOpenDivisionModal(4)}
-            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            className="group w-[60px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-0.5 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
             title="หน่วยรักษาที่ 4"
           >
-            <div className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-visible shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+            <div className="relative w-10 h-10 sm:w-12 sm:h-12 rounded-lg overflow-visible shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
               <img src="/icons/dock/heal.png" alt="รักษา" className="w-full h-full object-cover rounded-lg" />
               {injuredCount > 0 && (
                 <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 border border-white text-white text-[9px] font-bold flex items-center justify-center leading-none">
@@ -954,7 +1043,7 @@ export function MainLobbyScreen({
                 </span>
               )}
             </div>
-            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
+            <span className="text-[10px] sm:text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none truncate w-full text-center">
               รักษา
             </span>
           </button>
@@ -962,47 +1051,28 @@ export function MainLobbyScreen({
           <button
             type="button"
             onClick={() => onOpenDivisionModal(6)}
-            className="group w-[62px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
+            className="group w-[60px] sm:w-[68px] flex flex-col items-center justify-center gap-1 px-0.5 py-1 rounded-lg hover:bg-[#231D3B]/90 border border-transparent hover:border-[#FACC15]/60 cursor-pointer transition shrink-0"
             title="กิลด์ตระกูลขุนนาง (หน่วย 6)"
           >
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.65)] group-hover:brightness-110 transition">
               <img src="/icons/dock/guild.png" alt="กิลด์" className="w-full h-full object-cover" />
             </div>
-            <span className="text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none whitespace-nowrap">
+            <span className="text-[10px] sm:text-[11px] font-bold text-slate-100 group-hover:text-[#FACC15] leading-none truncate w-full text-center">
               กิลด์
             </span>
           </button>
         </div>
 
-        {/* Right: Large Primary BATTLE CTA */}
-        <div className="flex items-center gap-2">
+        {/* Right/Top: Primary BATTLE CTA Row (Fits 100% cleanly on mobile portrait & landscape) */}
+        <div className="flex items-center gap-2 w-full lg:w-auto shrink-0">
           <button
             type="button"
             onClick={() => (onOpenArenaModal ? onOpenArenaModal() : onOpenDivisionModal(9))}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#231D3B] border border-rose-400/70 hover:border-[#FACC15] text-xs font-black text-rose-200 hover:text-[#FACC15] cursor-pointer transition whitespace-nowrap"
+            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#231D3B] border border-rose-400/70 hover:border-[#FACC15] text-xs font-black text-rose-200 hover:text-[#FACC15] cursor-pointer transition whitespace-nowrap shrink-0"
             title="ลานประลองเซเรเทย์ & ศึกชิงเก้าอี้หัวหน้าหน่วย 13"
           >
             <PixelSwordIcon className="w-4 h-4 shrink-0" />
             <span>ลานประลอง</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenSpriteSandbox?.()}
-            className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#231D3B] border border-cyan-400/70 hover:border-[#FACC15] text-xs font-black text-cyan-200 hover:text-[#FACC15] cursor-pointer transition whitespace-nowrap"
-            title="ทดสอบระบบอนิเมชันต่อสู้ 2x4 Sprite Sheet (Sword Slash & Kido Cast)"
-          >
-            <PixelSwordIcon className="w-4 h-4 shrink-0" />
-            <span>จำลองท่า 2x4</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowBattleModal(true)}
-            className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#231D3B] border border-[#FACC15]/60 hover:border-[#FACC15] text-xs font-bold text-amber-200 cursor-pointer transition whitespace-nowrap"
-          >
-            <PixelSwordIcon className="w-4 h-4" />
-            <span>โหมดพิเศษ</span>
           </button>
 
           <button
@@ -1019,14 +1089,14 @@ export function MainLobbyScreen({
               setMapInitialBounty(false);
               setShowMapModal(true);
             }}
-            className="px-5 sm:px-7 py-2.5 rounded-xl bg-gradient-to-b from-[#6b21a8] via-[#4c1d95] to-[#2e1065] border-2 border-[#FACC15] shadow-[0_0_24px_rgba(250,204,21,0.5)] hover:brightness-115 flex items-center gap-2.5 cursor-pointer transition"
+            className="flex-1 lg:flex-none px-4 sm:px-6 py-2 rounded-xl bg-gradient-to-b from-[#6b21a8] via-[#4c1d95] to-[#2e1065] border-2 border-[#FACC15] shadow-[0_0_20px_rgba(250,204,21,0.45)] hover:brightness-115 flex items-center justify-center gap-2 cursor-pointer transition"
           >
-            <PixelSwordIcon className="w-6 h-6 text-[#FACC15]" />
+            <PixelSwordIcon className="w-5 h-5 sm:w-6 sm:h-6 text-[#FACC15] shrink-0" />
             <div className="text-left leading-tight">
-              <div className="text-sm sm:text-base font-black text-white drop-shadow-[0_2px_2px_rgba(0,0,0,1)]">
+              <div className="text-xs sm:text-sm font-black text-white drop-shadow-[0_2px_2px_rgba(0,0,0,1)] whitespace-nowrap">
                 ออกรบ / เลือกโซน
               </div>
-              <div className="text-[10px] font-black tracking-[0.2em] text-[#FACC15] text-center">
+              <div className="text-[9px] sm:text-[10px] font-black tracking-[0.2em] text-[#FACC15] text-center">
                 (BATTLE)
               </div>
             </div>
@@ -1176,34 +1246,38 @@ export function MainLobbyScreen({
                     )}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {enrichedWeapons.map((w, idx) => {
-                      const wKey = w.instanceId || w.id || idx;
-                      const isCur = u.equippedWeaponId === wKey || u.equippedWeapon?.instanceId === wKey || u.equippedWeapon?.id === wKey;
-                      const holder = w.equippedTo && w.equippedTo !== (u.instanceId || u.id);
-                      return (
-                        <button
-                          key={wKey}
-                          type="button"
-                          onClick={() => handleEquipWeaponToUnit(u, w)}
-                          className={`p-2 text-left flex items-center gap-2.5 cursor-pointer ${
-                            isCur ? 'pixel-slot-active' : 'pixel-btn'
-                          }`}
-                        >
-                          <WeaponIcon weapon={w} sizeClass="w-9 h-9" />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-white truncate">
-                              {resolveWeaponDisplay(w).name}
+                    {enrichedWeapons
+                      .filter((w) => canUnitEquipWeapon(u, w))
+                      .map((w, idx) => {
+                        const wKey = w.instanceId || w.id || idx;
+                        const isCur = u.equippedWeaponId === wKey || u.equippedWeapon?.instanceId === wKey || u.equippedWeapon?.id === wKey;
+                        const holder = w.equippedTo && w.equippedTo !== (u.instanceId || u.id);
+                        return (
+                          <button
+                            key={wKey}
+                            type="button"
+                            onClick={() => handleEquipWeaponToUnit(u, w)}
+                            className={`p-2 text-left flex items-center gap-2.5 cursor-pointer ${
+                              isCur ? 'pixel-slot-active' : 'pixel-btn'
+                            }`}
+                          >
+                            <WeaponIcon weapon={w} sizeClass="w-9 h-9" />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-bold text-white truncate">
+                                {resolveWeaponDisplay(w).name}
+                              </div>
+                              <div className="text-[11px] text-amber-300">
+                                +{w.bonusAtk} ATK · +{w.upgradeLv || 1}
+                                {isCur ? ' · สวมอยู่' : holder ? ' · ผู้อื่นใช้อยู่' : ''}
+                              </div>
                             </div>
-                            <div className="text-[11px] text-amber-300">
-                              +{w.bonusAtk} ATK · +{w.upgradeLv || 1}
-                              {isCur ? ' · สวมอยู่' : holder ? ' · ผู้อื่นใช้อยู่' : ''}
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                    {enrichedWeapons.length === 0 && (
-                      <div className="col-span-full text-xs text-slate-400">ยังไม่มีอาวุธในคลัง</div>
+                          </button>
+                        );
+                      })}
+                    {enrichedWeapons.filter((w) => canUnitEquipWeapon(u, w)).length === 0 && (
+                      <div className="col-span-full text-xs text-slate-400">
+                        ยังไม่มีอาวุธประจำตัวของ {u.name} ในคลัง
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1257,7 +1331,7 @@ export function MainLobbyScreen({
                       )}
                     </div>
                     <div className="text-[11px] text-slate-300 bg-purple-950/40 p-1.5 rounded border border-purple-500/30">
-                      แสดงเฉพาะหน้ากากประจำตัวของ {u.name} เท่านั้น
+                      หน้ากากประจำตัวของ {u.name} (ใช้งานได้เฉพาะในฉากต่อสู้ · ไม่สามารถกดสวมใส่จากหน้านี้)
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
                       {personalMasks
@@ -1269,15 +1343,8 @@ export function MainLobbyScreen({
                             <button
                               key={mKey}
                               type="button"
-                              disabled={!canWearMask || !isOwner}
-                              onClick={() => handleEquipMaskToUnit(u, m)}
-                              className={`p-2 text-left flex items-center gap-2.5 rounded transition-all ${
-                                isCur
-                                  ? 'pixel-slot-active border-amber-400 ring-2 ring-amber-400/50 cursor-pointer'
-                                  : isOwner
-                                    ? 'pixel-btn border-purple-400/70 hover:border-amber-300 cursor-pointer bg-purple-950/40'
-                                    : 'pixel-slot opacity-50 cursor-not-allowed border-slate-700/60'
-                              }`}
+                              disabled
+                              className="p-2 text-left flex items-center gap-2.5 rounded transition-all pixel-slot opacity-65 cursor-not-allowed border-slate-700/70"
                             >
                               <div className="flex flex-col items-center shrink-0">
                                 <MaskIcon mask={m} sizeClass="w-10 h-10" />
@@ -1300,10 +1367,8 @@ export function MainLobbyScreen({
                                 <div className="text-[10px] truncate mt-0.5">
                                   {isCur ? (
                                     <span className="text-emerald-300 font-black">✓ สวมใส่อยู่</span>
-                                  ) : isOwner ? (
-                                    <span className="text-purple-300 font-bold">★ หน้ากากประจำตัว (กดใส่)</span>
                                   ) : (
-                                    <span className="text-rose-400 font-medium">✕ ของคนอื่น (ใส่ไม่ได้)</span>
+                                    <span className="text-slate-400 font-bold">🔒 ไม่สามารถกดสวมใส่ได้ (ใช้ในฉากต่อสู้)</span>
                                   )}
                                 </div>
                               </div>

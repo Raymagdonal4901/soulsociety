@@ -376,7 +376,7 @@ function buildEnergySnapshot(player: EnergyPlayer, now: number, store: EnergySto
       : null,
     serverNow: now,
     refillsUsed: player.refillsUsed,
-    nextRefillCost: player.refillsUsed === 0 ? 30 : player.refillsUsed === 1 ? 60 : null,
+    nextRefillCost: player.refillsUsed === 0 ? 30 : 60,
     dailyResetAt: getNextEnergyDailyReset(now),
     dailyBossBountyClaimed: player.dailyBossBountyClaimed,
     dailyBossBountyAvailable: player.highestClearedZone > 0 &&
@@ -489,13 +489,7 @@ async function startServer() {
     const now = Date.now();
     const next = cloneEnergyStore();
     const player = getOrCreateEnergyPlayer(next, playerId, body.unitRarities, now);
-    const cost = player.refillsUsed === 0 ? 30 : player.refillsUsed === 1 ? 60 : null;
-    if (cost === null) {
-      const stateSnapshot = buildEnergySnapshot(player, now, next, playerId);
-      persistEnergyStore(next);
-      res.status(409).json({ ok: false, error: 'ใช้สิทธิ์เติมพลังงานครบ 2 ครั้งแล้ว', state: stateSnapshot });
-      return;
-    }
+    const cost = player.refillsUsed === 0 ? 30 : 60;
 
     const soulBalance = Number(body.soulBalance);
     if (!Number.isFinite(soulBalance) || soulBalance < cost) {

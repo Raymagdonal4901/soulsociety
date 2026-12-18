@@ -27,6 +27,7 @@ import { CHARACTER_POOL } from '../data/characters';
 import { ARRANCAR_POOL } from '../data/arrancars';
 import { REAPER_POOL } from '../data/reapers';
 import { UPDATED_ROSTER, getCharacterTemplateById } from '../data/characterTemplates';
+import { MASK_POOL } from '../data/masks';
 
 export {
   getEffectiveActorSpeed,
@@ -65,12 +66,26 @@ export function calculateTeamCost(units = []) {
 
 /**
  * Resolves Awakening Type: 'BANKAI' | 'HOLLOW_MASK' | 'NONE'
- * - Rank A / S / SS / UR -> 'BANKAI'
+ * - All 50 Soul Reapers (reaper_01..reaper_50) -> 'HOLLOW_MASK' (signature Hollow Mask enabled for combat testing)
+ * - Captains / Rank A / S / SS / UR non-Reapers -> 'BANKAI'
  * - Rank C / B Visored (or wearing a Hollow Mask) -> 'HOLLOW_MASK'
- * - Standard Rank C / B -> 'NONE'
+ * - Standard Rank C / B non-Reapers -> 'NONE'
  */
 export function getUnitAwakeningType(unit) {
   if (!unit) return 'NONE';
+  const isCaptain =
+    unit?.faction === 'captain' ||
+    String(unit?.id || '').includes('captain') ||
+    /captain_\d+/i.test(String(unit?.image || ''));
+  const isSoulReaper =
+    !isCaptain &&
+    !unit?.isArrancar &&
+    unit?.faction !== 'arrancar' &&
+    (unit?.faction === 'reaper' || /reaper_\d+/i.test(String(unit?.image || '')));
+
+  if (isSoulReaper) {
+    return 'HOLLOW_MASK';
+  }
   const rank = getUnitRank(unit);
   if (['A', 'S', 'SS', 'UR'].includes(rank)) {
     return 'BANKAI';
@@ -545,12 +560,71 @@ function resolveSpecialSkillSpec(unit, rank, isEnemy = false) {
   };
 }
 
+function resolveSignatureReaperMask(unit) {
+  if (!unit) return null;
+  const isCaptain =
+    unit.faction === 'captain' ||
+    String(unit.id || '').includes('captain') ||
+    /captain_\d+/i.test(String(unit.image || ''));
+  if (isCaptain) {
+    const capMatch = typeof unit.image === 'string' ? unit.image.match(/captain_(\d+)\.png/i) : null;
+    const captainId = capMatch ? Number(capMatch[1]) : Number(unit.templateId ?? unit.id ?? 0);
+    if (!Number.isFinite(captainId) || captainId < 1 || captainId > 15) return null;
+    const rawCapMask = MASK_POOL.find(
+      (m) => m.ownerFaction === 'captain' && Number(m.ownerId) === Math.round(captainId)
+    );
+    return rawCapMask
+      ? {
+          ...rawCapMask,
+          instanceId: `m_init_${rawCapMask.id}`,
+          level: 1,
+          maskLevel: 1,
+          maskExp: 0,
+          durability: 100,
+        }
+      : null;
+  }
+
+  const isSoulReaper =
+    !unit.isArrancar &&
+    unit.faction !== 'arrancar' &&
+    (unit.faction === 'reaper' || /reaper_\d+/i.test(String(unit.image || '')));
+  if (!isSoulReaper) return null;
+
+  const imgMatch = typeof unit.image === 'string' ? unit.image.match(/reaper_(\d+)\.png/i) : null;
+  const reaperId = imgMatch ? Number(imgMatch[1]) : Number(unit.templateId ?? unit.id ?? 0);
+  if (!Number.isFinite(reaperId) || reaperId < 1 || reaperId > 50) return null;
+
+  const rawMask = MASK_POOL.find(
+    (m) => m.ownerFaction !== 'captain' && Number(m.ownerId) === Math.round(reaperId)
+  );
+  return rawMask
+    ? {
+        ...rawMask,
+        instanceId: `m_init_${rawMask.id}`,
+        level: 1,
+        maskLevel: 1,
+        maskExp: 0,
+        durability: 100,
+      }
+    : null;
+}
+
 /**
  * Normalizes a unit into a full Fighter object.
  */
 function normalizeRelayUnit(unit, slot, isEnemy = false) {
   const tpl = getCharacterTemplateById(unit?.templateId || unit?.id);
-  const merged = tpl ? { ...tpl, ...unit } : unit;
+  const rawMerged = tpl ? { ...tpl, ...unit } : unit;
+  const autoSigMask = !isEnemy && !rawMerged?.equippedMask ? resolveSignatureReaperMask(rawMerged) : null;
+  const merged = autoSigMask
+    ? {
+        ...rawMerged,
+        equippedMask: autoSigMask,
+        equippedMaskId: autoSigMask.instanceId,
+        hasHollowMask: true,
+      }
+    : rawMerged;
   const stats = merged?.baseStats || {};
 
   const hp = Math.max(1, Number(merged.hp ?? merged.maxHp ?? stats.hp ?? 2400));
@@ -1112,7 +1186,11 @@ export function executeRelayEquipHollowMask(state) {
   if (!activeAlly || !activeAlly.isAlive) {
     return { state, success: false, reason: 'ตัวละครไม่พร้อมใช้งาน' };
   }
-  if (activeAlly.awakeningType !== 'HOLLOW_MASK') {
+  const canUseHollowMask =
+    activeAlly.awakeningType === 'HOLLOW_MASK' ||
+    Boolean(activeAlly.hasHollowMask) ||
+    Boolean(activeAlly.equippedMask);
+  if (!canUseHollowMask) {
     return { state, success: false, reason: 'ตัวละครนี้ไม่มีพลังหน้ากากฮอลโลว์' };
   }
   if (activeAlly.isMasked) {
@@ -1122,7 +1200,7 @@ export function executeRelayEquipHollowMask(state) {
     return { state, success: false, reason: 'ใช้พลังหน้ากากฮอลโลว์ครบโควตาของแมตช์นี้แล้ว' };
   }
 
-  const duration = Math.max(1, Number(activeAlly.awakening?.durationTurns || 2));
+  const duration = 2; // โหมดใส่หน้ากากฮอลโลว์โจมตีได้ 2 เทิร์นเท่านั้น
   const atkPct = Math.round(Number(activeAlly.awakening?.atkBonusPercent ?? 0.45) * 100);
   const spdPct = Math.round(Number(activeAlly.awakening?.spdBonusPercent ?? 0.25) * 100);
   const penPct = Math.round(Number(activeAlly.awakening?.armorPenetration ?? 0.35) * 100);
@@ -1366,6 +1444,33 @@ export function executeRelayRound(state, playerActionChoice) {
     const defender = isPlayer ? currEnemy : currAlly;
     const normAct = String(action).toUpperCase();
 
+    if ((attacker.statusStunTurns || 0) > 0) {
+      attacker.statusStunTurns = Math.max(0, attacker.statusStunTurns - 1);
+      const remainingStunTurns = attacker.statusStunTurns;
+      logs.unshift(
+        `🔒 ${attacker.name} ถูกพันธนาการ ไม่สามารถขยับและโจมตีได้!${remainingStunTurns > 0 ? ` (เหลืออีก ${remainingStunTurns} เทิร์น)` : ' (พันธนาการกำลังแตกสลาย!)'}`
+      );
+      animEvents.push({
+        id: `act_${Date.now()}_${attacker.uid}`,
+        attackerUid: attacker.uid,
+        targetUids: [attacker.uid],
+        actionType: 'stunned',
+        skillName: 'ถูกพันธนาการ (ริคุโจโคโร)',
+        kidoEffectApplied: 'BIND_LOCKED',
+        remainingStunTurns,
+        isEnemy: !isPlayer,
+        damage: 0,
+        isCrit: false,
+        usedHollowMask: false,
+        usedBankaiForm: false,
+        burnedEnemyGauge: 0,
+        affinityMatch: { isAdvantage: false, isDisadvantage: false, hasCrossRaceBonus: false },
+        vfxType: 'bind_stun',
+        vfxColor: '#facc15',
+      });
+      return;
+    }
+
     const { damage, isCrit, absorbedByShield, affinityMatch, usedHollowMask, usedBankaiForm } =
       calculateRelayDamage(attacker, defender, normAct, state.terrain);
 
@@ -1390,24 +1495,58 @@ export function executeRelayRound(state, playerActionChoice) {
       const effectVal = Number(attacker.specialSkill?.effectValue ?? 0);
       if (kidoEffect === 'BIND_SLOW') {
         const spdPct = Math.round((effectVal || 0.30) * 100);
+        defender.statusStunTurns = 2;
         defender.spdDownTurns = 2;
         defender.spdDownPct = spdPct;
         defender.defDownTurns = 2;
         defender.defDownPct = 15;
         kidoEffectApplied = 'BIND_SLOW';
-        kidoTag = ` [พันธนาการ -${spdPct}% SPD & -15% DEF 2T]`;
+        kidoTag = ` [พันธนาการ: ขยับ/โจมตีไม่ได้ 2T · -${spdPct}% SPD & -15% DEF 2T]`;
       } else if (kidoEffect === 'ARMOR_SHRED') {
         const defPct = Math.round((effectVal || 0.20) * 100);
         defender.defDownTurns = 2;
         defender.defDownPct = defPct;
         kidoEffectApplied = 'ARMOR_SHRED';
         kidoTag = ` [ทลายเกราะ -${defPct}% DEF 2T]`;
-      } else if (kidoEffect === 'BARRIER_SHIELD') {
+      } else if (
+        kidoEffect === 'BARRIER_SHIELD' ||
+        /วิถีรักษา|ไคโด|kaido/i.test(String(attacker.specialSkill?.name || ''))
+      ) {
+        const healAmount = Math.max(25, Math.round(attacker.maxHp * 0.30));
+        const prevHp = attacker.hp;
+        attacker.hp = Math.min(attacker.maxHp, attacker.hp + healAmount);
+        const actualHeal = Math.max(0, attacker.hp - prevHp);
         const shieldGain = Math.round(attacker.maxHp * (effectVal || 0.20));
         attacker.reiatsuShield = (attacker.reiatsuShield || 0) + shieldGain;
         attacker.buffTurns = 2;
-        kidoEffectApplied = 'BARRIER_SHIELD';
-        kidoTag = ` [เกราะวิญญาณ +${shieldGain}]`;
+        attacker.isBankaiAwakened = attacker.awakeningType === 'BANKAI' && attacker.bankaiGauge >= 100;
+        const healSkillName = attacker.specialSkill?.name || 'วิถีรักษา: ฟื้นฟูวิญญาณ';
+
+        logs.unshift(
+          `💚 ${attacker.name} ร่าย "${healSkillName}" ฮีลรักษาตัวเอง +${healAmount.toLocaleString()} HP${actualHeal < healAmount ? ` (เต็มหลอด +${actualHeal.toLocaleString()})` : ''} และสร้างเกราะวิญญาณ +${shieldGain.toLocaleString()}!`
+        );
+
+        animEvents.push({
+          id: `heal_${Date.now()}_${attacker.uid}`,
+          attackerUid: attacker.uid,
+          targetUids: [attacker.uid],
+          actionType: 'skill',
+          skillName: healSkillName,
+          kidoEffectApplied: 'BARRIER_SHIELD',
+          isEnemy: !isPlayer,
+          isSelfHeal: true,
+          damage: 0,
+          healAmount,
+          shieldGain,
+          isCrit: false,
+          usedHollowMask: false,
+          usedBankaiForm: false,
+          burnedEnemyGauge: 0,
+          affinityMatch: { isAdvantage: false, isDisadvantage: false, hasCrossRaceBonus: false },
+          vfxType: 'heal',
+          vfxColor: '#34d399',
+        });
+        return;
       }
     } else if (normAct === 'BANKAI') {
       attacker.bankaiGauge = 0;
@@ -1488,8 +1627,10 @@ export function executeRelayRound(state, playerActionChoice) {
     });
   };
 
-  // 4. EXECUTION_PHASE in SPD Order
-  if (allyFirst) {
+  // 4. EXECUTION_PHASE in SPD Order (Bankai activation always resolves uninterrupted before the enemy can act)
+  if (normPlayerAction === 'BANKAI') {
+    performAttack('player', normPlayerAction);
+  } else if (allyFirst) {
     performAttack('player', normPlayerAction);
 
     if (currEnemy.hp > 0 && currEnemy.isAlive) {
@@ -1523,7 +1664,7 @@ export function executeRelayRound(state, playerActionChoice) {
         );
       }
     }
-    if ((currAlly.bankaiTurnsLeft || 0) > 0) {
+    if (normPlayerAction !== 'BANKAI' && (currAlly.bankaiTurnsLeft || 0) > 0) {
       currAlly.bankaiTurnsLeft -= 1;
       if (currAlly.bankaiTurnsLeft <= 0) {
         currAlly.bankaiTurnsLeft = 0;

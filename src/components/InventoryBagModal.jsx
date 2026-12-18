@@ -12,6 +12,7 @@ import {
   PixelTicketIcon,
 } from './PixelIcons';
 import { canUnitEquipMask } from '../data/masks';
+import { canUnitEquipWeapon } from '../data/weapons';
 import { getUnlockedKidoSlots } from '../utils/kidoScrolls';
 import {
   INVENTORY_MAX_SLOTS,
@@ -188,6 +189,13 @@ export function InventoryBagModal({
     const uid = unit.instanceId || unit.id;
 
     if (equipPickerItem.itemType === 'weapon') {
+      if (!canUnitEquipWeapon(unit, equipPickerItem.raw)) {
+        flashNotice(
+          `อาวุธนี้เป็นอาวุธประจำตัวของ ${equipPickerItem.raw?.signatureOwnerName || 'ตัวละครอื่น'}`,
+          true
+        );
+        return;
+      }
       onEquipWeapon?.(unit, equipPickerItem.raw);
       flashNotice(`สวมใส่ ${equipPickerItem.baseName} ให้ ${unit.name} แล้ว`);
       setEquipPickerItem(null);
@@ -546,6 +554,8 @@ export function InventoryBagModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
                 {allUnits.map((u) => {
                   const uid = u.instanceId || u.id;
+                  const weaponBoundOk =
+                    equipPickerItem.itemType !== 'weapon' || canUnitEquipWeapon(u, equipPickerItem.raw);
                   const maskBoundOk =
                     equipPickerItem.itemType !== 'mask' || canUnitEquipMask(u, equipPickerItem.raw);
                   const scrollSlotLimit =
@@ -558,7 +568,7 @@ export function InventoryBagModal({
                   const isKidoAllowed =
                     equipPickerItem.itemType !== 'kidoScroll' ||
                     (['C', 'B'].includes(String(u.rarity).toUpperCase()) && scrollCount < scrollSlotLimit);
-                  const disabled = !maskBoundOk || !isKidoAllowed;
+                  const disabled = !weaponBoundOk || !maskBoundOk || !isKidoAllowed;
 
                   return (
                     <button
@@ -576,6 +586,11 @@ export function InventoryBagModal({
                           {equipPickerItem.itemType === 'kidoScroll' &&
                             ` • คัมภีร์ ${scrollCount}/${scrollSlotLimit}`}
                         </div>
+                        {!weaponBoundOk && (
+                          <div className="text-[9px] text-rose-300 truncate">
+                            ถือได้เฉพาะอาวุธประจำตัวของตัวเอง
+                          </div>
+                        )}
                         {!maskBoundOk && (
                           <div className="text-[9px] text-rose-300 truncate">
                             หน้ากากผูกติดตัวละครอื่น

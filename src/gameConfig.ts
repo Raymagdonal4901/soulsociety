@@ -53,7 +53,7 @@ export const ENERGY_CONFIG = {
   stageCostHighZone: 5, // โซน 7 - 10 และ Daily Boss Bounty
   highZoneThreshold: 7,
   defeatNetCost: 1, // แพ้ด่านคืนพลังงานจนเหลือหักสุทธิ 1 Energy
-  dailyMaxRefills: 2,
+  dailyMaxRefills: 999,
   refillCostsSoul: [30, 60] as const,
   refillEnergyAmount: 5,
   tiers: {
@@ -123,9 +123,13 @@ export function calculateDefeatEnergyRefund(chargedEnergyCost: number): number {
   return Math.max(0, Math.floor(chargedEnergyCost) - ENERGY_CONFIG.defeatNetCost);
 }
 
-export function getRefillCostSoul(refillsUsed: number): number | null {
-  if (refillsUsed < 0 || refillsUsed >= ENERGY_CONFIG.dailyMaxRefills) return null;
-  return ENERGY_CONFIG.refillCostsSoul[refillsUsed] ?? null;
+export function getRefillCostSoul(refillsUsed: number): number {
+  if (refillsUsed <= 0) return ENERGY_CONFIG.refillCostsSoul[0];
+  return (
+    ENERGY_CONFIG.refillCostsSoul[
+      Math.min(refillsUsed, ENERGY_CONFIG.refillCostsSoul.length - 1)
+    ] ?? 60
+  );
 }
 
 /** คำนวณพลังงานปัจจุบันพร้อม Passive Regen และ Daily Reset (07:00 น. UTC+7) */
@@ -152,7 +156,7 @@ export function syncUserEnergyState(
     }
   }
 
-  const refillsUsed = isNewDay ? 0 : Math.min(ENERGY_CONFIG.dailyMaxRefills, Math.max(0, state.refillsUsed));
+  const refillsUsed = isNewDay ? 0 : Math.max(0, state.refillsUsed);
 
   return {
     ...state,

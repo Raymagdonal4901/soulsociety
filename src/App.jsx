@@ -9,7 +9,7 @@ import { CodexModal } from './components/CodexModal';
 import { REAPER_POOL } from './data/reapers';
 import { CHARACTER_POOL } from './data/characters';
 import { ARRANCAR_POOL } from './data/arrancars';
-import { WEAPON_POOL, resolveWeaponDisplay } from './data/weapons';
+import { ARRANCAR_WEAPON_POOL, REAPER_WEAPON_POOL, WEAPON_POOL, canUnitEquipWeapon, resolveWeaponDisplay } from './data/weapons';
 import { MASK_POOL } from './data/masks';
 import { rollUnifiedSummonBatch } from './data/rarityEffects';
 import { INITIAL_RESOURCES } from './data/economySchema';
@@ -34,7 +34,6 @@ import {
   buildInitialSquadSeats,
 } from './utils/seireiteiArena';
 import { buildInitialSquadWarState } from './utils/squadWar';
-import { canUnitEquipMask } from './data/masks';
 import { getOrCreateEnergyPlayerId, getEnergyRarities, postEnergyRequest } from './utils/energy';
 import {
   ENERGY_CONFIG,
@@ -102,28 +101,59 @@ export default function App() {
 
 
 
-  // เริ่มต้นใหม่ด้วยทีมยมทูตฝึกหัดระดับ C จำนวน 3 ตัวละคร (จัดทีม 3/5 เพื่อเปิดช่องให้สุ่มเพิ่มได้อีก)
+  // เริ่มต้นด้วยทีมยมทูตฝึกหัดระดับ C จำนวน 3 ตัว + หัวหน้าหน่วยครบทั้ง 15 ตัวเพื่อทดสอบระบบต่อสู้
   const [allUnits, setAllUnits] = useState(() => {
     const starterIds = [1, 8, 10]; // Asuka Jin (HADO), Suzukaze Rin (BAKUDO), Mizunose Ren (KAIDO)
-    return starterIds
+    const starterReapers = starterIds
       .map((id) => REAPER_POOL.find((r) => r.id === id))
       .filter(Boolean)
-      .map((r) => ({
-        ...r,
-        faction: 'reaper',
-        templateId: r.id,
-        instanceId: `u_reaper_${r.id}`,
+      .map((r) => {
+        const rawMask = MASK_POOL.find(
+          (m) => m.ownerFaction !== 'captain' && Number(m.ownerId) === Number(r.id)
+        );
+        return {
+          ...r,
+          faction: 'reaper',
+          templateId: r.id,
+          instanceId: `u_reaper_${r.id}`,
+          level: 1,
+          exp: 0,
+          equippedWeaponId: null,
+          equippedMaskId: null,
+          equippedWeapon: null,
+          equippedMask: null,
+          hasHollowMask: Boolean(rawMask),
+          isStaked: false,
+          injured: false,
+          kidoLevel: 1,
+          meridianLevel: 0,
+        };
+      });
+
+    const allCaptains = CHARACTER_POOL.map((c) => {
+      const rawCapMask = MASK_POOL.find(
+        (m) => m.ownerFaction === 'captain' && Number(m.ownerId) === Number(c.id)
+      );
+      return {
+        ...c,
+        faction: 'captain',
+        templateId: c.id,
+        instanceId: `u_captain_${c.id}`,
         level: 1,
         exp: 0,
         equippedWeaponId: null,
         equippedMaskId: null,
         equippedWeapon: null,
         equippedMask: null,
+        hasHollowMask: Boolean(rawCapMask) || true,
         isStaked: false,
         injured: false,
         kidoLevel: 1,
         meridianLevel: 0,
-      }));
+      };
+    });
+
+    return [...allCaptains, ...starterReapers];
   });
 
   const [energyState, setEnergyState] = useState(() => {
@@ -149,12 +179,22 @@ export default function App() {
     };
   });
 
-  const [weapons, setWeapons] = useState([
-    { ...WEAPON_POOL[0], instanceId: 'w_1', level: 1, upgradeLv: 1, bonusAtk: 28, baseBonusAtk: 24, refinementPity: 0, rarity: 'Common', equippedTo: null },
-    { ...WEAPON_POOL[0], instanceId: 'w_2', level: 0, upgradeLv: 0, bonusAtk: 24, baseBonusAtk: 24, refinementPity: 0, rarity: 'Common', equippedTo: null },
-  ]);
+  // เพิ่มอาวุธประจำตัวทั้งหมด (50 ดาบยมทูต + 15 ดาบหัวหน้าหน่วย + 50 อาวุธอารันคาร์) และหน้ากากทั้งหมด (65 ชิ้น) เพื่อเทสระบบต่อสู้
+  const [weapons, setWeapons] = useState(() =>
+    [...REAPER_WEAPON_POOL, ...WEAPON_POOL, ...ARRANCAR_WEAPON_POOL].map((w, idx) => ({
+      ...w,
+      instanceId: `w_init_${w.id || idx + 1}`,
+      level: 1,
+      upgradeLv: 1,
+      bonusAtk: w.bonusAtk || 24,
+      baseBonusAtk: w.bonusAtk || 24,
+      refinementPity: 0,
+      rarity: w.rarity || 'Common',
+      equippedTo: null,
+    }))
+  );
 
-  // เพิ่มครบทั้ง 50 หน้ากากเข้าไปในคลังเพื่อใช้เทสระบบสวมใส่หน้ากากประจำตัว (ยังไม่สวมให้ใครตอนเริ่มต้น)
+  // เพิ่มครบทั้ง 50 หน้ากากยมทูต + 15 หน้ากากหัวหน้าหน่วยเข้าไปในคลังเพื่อใช้เทสระบบสวมใส่หน้ากากประจำตัว (ยังไม่สวมให้ใครตอนเริ่มต้น)
   const [masks, setMasks] = useState(() =>
     MASK_POOL.map((m, idx) => ({
       ...m,
@@ -167,16 +207,24 @@ export default function App() {
       jewels: [null, null, null],
       refinementPity: 0,
       durability: 100,
+      maxDurability: 100,
       equippedTo: null,
     }))
   );
 
   const [teamState, setTeamState] = useState(() => {
-    const ids = allUnits.map((u) => u.instanceId);
+    const captainIds = allUnits
+      .filter((u) => u.faction === 'captain')
+      .map((u) => u.instanceId);
+    // ตั้งหัวหน้าหน่วยระดับ A ตัวที่ 2 (u_captain_2) เป็นตัวยืนหลักหน้า Lobby และตัวแรกลงสนาม
+    const cap2 = captainIds.find((id) => id === 'u_captain_2');
+    const restCaptains = captainIds.filter((id) => id !== 'u_captain_2');
+    const orderedIds = cap2 ? [cap2, ...restCaptains] : captainIds;
+    const starterSquad = (orderedIds.length >= 3 ? orderedIds : allUnits.map((u) => u.instanceId)).slice(0, 3);
     return {
-      squadIds: ids,
-      squadSlotIds: [null, ids[1] || null, ids[0] || null, ids[2] || null, null],
-      battleLineupIds: ids.slice(0, 5),
+      squadIds: starterSquad,
+      squadSlotIds: [null, starterSquad[1] || null, starterSquad[0] || null, starterSquad[2] || null, null],
+      battleLineupIds: starterSquad,
     };
   });
   const { squadIds, squadSlotIds, battleLineupIds } = teamState;
@@ -196,14 +244,19 @@ export default function App() {
           placed.add(id);
         }
       }
+      const cleanNextIds = Array.from(new Set((nextIds || []).filter(Boolean))).slice(0, 5);
       const prevLineup = (prev.battleLineupIds || []).filter((id) => squadSet.has(id));
-      const lineupSet = new Set(prevLineup);
-      const nextLineup = [
-        ...prevLineup,
-        ...nextIds.filter((id) => !lineupSet.has(id)),
-      ].slice(0, 5);
+      const lineupMatchesMembers =
+        cleanNextIds.length === prevLineup.length &&
+        cleanNextIds.every((id) => prevLineup.includes(id));
+      const nextLineup = lineupMatchesMembers
+        ? cleanNextIds
+        : [
+            ...prevLineup,
+            ...cleanNextIds.filter((id) => !new Set(prevLineup).has(id)),
+          ].slice(0, 5);
       return {
-        squadIds: nextIds,
+        squadIds: cleanNextIds,
         squadSlotIds: nextSlots,
         battleLineupIds: nextLineup,
       };
@@ -322,7 +375,10 @@ export default function App() {
       };
       setAllUnits((prev) => [...prev, unitObj]);
     } else if (listing.itemType === 'weapon') {
-      const tpl = WEAPON_POOL.find((w) => Number(w.id) === Number(payload.templateId ?? payload.id)) || WEAPON_POOL[0];
+      const tpl =
+        [...REAPER_WEAPON_POOL, ...WEAPON_POOL, ...ARRANCAR_WEAPON_POOL].find(
+          (w) => Number(w.id) === Number(payload.templateId ?? payload.id)
+        ) || WEAPON_POOL[0];
       const weaponObj = {
         ...tpl,
         ...payload,
@@ -670,7 +726,7 @@ export default function App() {
               nextRegenAt: prev.nextRegenAt,
               dailyKey: prev.dailyKey || getDailyKeyUtcPlus7(Date.now()),
               refillsUsed: prev.refillsUsed || 0,
-              dailyMaxRefills: 2,
+              dailyMaxRefills: ENERGY_CONFIG.dailyMaxRefills,
               nextRefillCostSoul: prev.nextRefillCost ?? 30,
               dailyResetAt: prev.dailyResetAt || getNextDailyResetUtcPlus7(Date.now()),
               dailyBossBountyClaimed: Boolean(prev.dailyBossBountyClaimed),
@@ -702,11 +758,7 @@ export default function App() {
 
   const handleRefillEnergy = useCallback(async () => {
     if (energyActionLoading) return false;
-    const cost = getRefillCostSoul(energyState.refillsUsed || 0);
-    if (cost === null) {
-      setEnergyError('ใช้สิทธิ์เติมพลังงานครบ 2 ครั้ง/วันแล้ว');
-      return false;
-    }
+    const cost = getRefillCostSoul(energyState.refillsUsed || 0) ?? 60;
     if (tokens < cost) {
       setEnergyError(`ต้องการ ${cost} $SOUL สำหรับเติมพลังงาน`);
       return false;
@@ -776,6 +828,7 @@ export default function App() {
 
   const handleToggleWeaponOnUnit = useCallback((unit, weapon) => {
     if (!unit) return;
+    if (weapon && !canUnitEquipWeapon(unit, weapon)) return;
     const uid = unit.instanceId || unit.id;
     const wid = weapon ? (weapon.instanceId || weapon.id) : null;
     const isAlreadyEquipped =
@@ -820,7 +873,6 @@ export default function App() {
 
   const handleToggleMaskOnUnit = useCallback((unit, mask) => {
     if (!unit) return;
-    if (mask && (!canUnitEquipMask(unit) || !canUnitEquipMask(unit, mask))) return;
     const uid = unit.instanceId || unit.id;
     const mid = mask ? (mask.instanceId || mask.id) : null;
     const isAlreadyEquipped =
@@ -828,6 +880,8 @@ export default function App() {
       (unit.equippedMaskId === mid ||
         unit.equippedMask?.instanceId === mid ||
         unit.equippedMask?.id === mid);
+    // Disable equipping Hollow Mask from lobby/inventory (only unequipping is allowed; masks activate in combat)
+    if (mask && !isAlreadyEquipped) return;
 
     setAllUnits((prev) =>
       prev.map((u) => {
@@ -1102,7 +1156,7 @@ export default function App() {
         nextRegenAt: energyState.nextRegenAt || null,
         dailyKey: energyState.dailyKey || getDailyKeyUtcPlus7(now),
         refillsUsed: energyState.refillsUsed || 0,
-        dailyMaxRefills: 2,
+        dailyMaxRefills: ENERGY_CONFIG.dailyMaxRefills,
         nextRefillCostSoul: energyState.nextRefillCost ?? 30,
         dailyResetAt: energyState.dailyResetAt || getNextDailyResetUtcPlus7(now),
         dailyBossBountyClaimed: Boolean(energyState.dailyBossBountyClaimed),
@@ -1191,6 +1245,9 @@ export default function App() {
       ? orderedUnits
       : allUnits.filter((u) => !u.isStaked).slice(0, 5);
 
+    if (Array.isArray(lineupIds) && lineupIds.length > 0) {
+      setBattleLineupIds(lineupIds);
+    }
     const combatState = initCombatSession({
       teamUnits: selectedAllies,
       encounterType: 'zone',
@@ -1222,6 +1279,9 @@ export default function App() {
     const encounterType = isTypeCall ? zoneOrType : 'zone';
     const zoneStage = isTypeCall ? (Number(maybeStage) || patrolZoneStage || 1) : (Number(zoneOrType) || 1);
 
+    if (Array.isArray(lineupIds) && lineupIds.length > 0) {
+      setBattleLineupIds(lineupIds);
+    }
     const combatState = initCombatSession({
       teamUnits: selectedAllies,
       encounterType,

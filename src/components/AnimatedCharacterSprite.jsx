@@ -17,13 +17,6 @@ function packRGBA(r, g, b, a) {
     : ((cr << 24) | (cg << 16) | (cb << 8) | ca) >>> 0;
 }
 
-function colorDist(r1, g1, b1, r2, g2, b2) {
-  const dr = r1 - r2;
-  const dg = g1 - g2;
-  const db = b1 - b2;
-  return Math.sqrt(dr * dr + dg * dg + db * db);
-}
-
 function hashSeed(str) {
   let h = 2166136261;
   const s = String(str || 'unit');
@@ -52,13 +45,25 @@ function analyzeSpriteImage(img, cxNorm, cyNorm) {
   const cx = cxNorm * SPRITE_SIZE;
   const cy = cyNorm * SPRITE_SIZE;
 
-  // 1. Sample skin tone around the cheeks / nose bridge (just below & between eyes)
-  const skinSamples = [];
-  const sxMin = Math.max(0, Math.floor(cx - 12));
-  const sxMax = Math.min(SPRITE_SIZE - 1, Math.ceil(cx + 12));
-  const syMin = Math.max(0, Math.floor(cy - 3));
-  const syMax = Math.min(SPRITE_SIZE - 1, Math.ceil(cy + 8));
+  const isSkinPixel = (r, g, b, a) =>
+    a > 205 &&
+    r >= 165 &&
+    g >= 120 &&
+    b >= 95 &&
+    r >= g - 4 &&
+    g >= b - 14 &&
+    r - b <= 92 &&
+    !(r > 246 && g > 246 && b > 246);
 
+  // 1. Sample skin tone in the wider face region (handles lower-set Arrancar & Captain faces)
+  const skinSamples = [];
+  const sxMin = Math.max(0, Math.floor(cx - 18));
+  const sxMax = Math.min(SPRITE_SIZE - 1, Math.ceil(cx + 18));
+  const syMin = Math.max(0, Math.floor(cy - 6));
+  const syMax = Math.min(SPRITE_SIZE - 1, Math.ceil(cy + 20));
+
+  let skinSumX = 0;
+  let skinSumY = 0;
   for (let y = syMin; y <= syMax; y++) {
     for (let x = sxMin; x <= sxMax; x++) {
       const idx = (y * SPRITE_SIZE + x) * 4;
@@ -66,15 +71,17 @@ function analyzeSpriteImage(img, cxNorm, cyNorm) {
       const g = bytes[idx + 1];
       const b = bytes[idx + 2];
       const a = bytes[idx + 3];
-      if (a > 210 && r >= 175 && g >= 135 && b >= 115 && r >= g - 4 && r - b <= 85 && !(r > 249 && g > 249 && b > 249)) {
+      if (isSkinPixel(r, g, b, a)) {
         skinSamples.push([r, g, b]);
+        skinSumX += x;
+        skinSumY += y;
       }
     }
   }
 
-  let skinR = 247;
-  let skinG = 213;
-  let skinB = 191;
+  let skinR = 244;
+  let skinG = 208;
+  let skinB = 186;
   if (skinSamples.length >= 4) {
     skinSamples.sort((a, b) => a[0] + a[1] + a[2] - (b[0] + b[1] + b[2]));
     const mid = skinSamples[Math.floor(skinSamples.length * 0.55)];
@@ -83,72 +90,179 @@ function analyzeSpriteImage(img, cxNorm, cyNorm) {
     skinB = mid[2];
   }
 
+  // Refine horizontal face center if we found a clear skin cluster
+  const faceCx =
+    skinSamples.length >= 16
+      ? Math.max(cx - 8, Math.min(cx + 8, skinSumX / skinSamples.length))
+      : cx;
+  const faceCy =
+    skinSamples.length >= 16
+      ? Math.max(cy - 4, Math.min(cy + 12, skinSumY / skinSamples.length - 2))
+      : cy;
+
   const skinU32 = packRGBA(skinR, skinG, skinB, 255);
-  const lidCreaseU32 = packRGBA(Math.round(skinR * 0.87), Math.round(skinG * 0.84), Math.round(skinB * 0.82), 255);
-  const lashU32 = packRGBA(30, 22, 40, 255);
+  const lidCreaseU32 = packRGBA(
+    Math.round(skinR * 0.86),
+    Math.round(skinG * 0.82),
+    Math.round(skinB * 0.8),
+    255
+  );
+  const lashU32 = packRGBA(28, 20, 38, 255);
 
-  // 2. Refine left & right eye positions tightly around expected chibi proportions
-  const detectEye = (defaultEx, defaultEy) => {
-    let sumX = 0;
-    let sumY = 0;
-    let count = 0;
-    let minX = SPRITE_SIZE;
-    let maxX = 0;
-    let minY = SPRITE_SIZE;
-    let maxY = 0;
+  // 2. Detect real eye irises & sclera (never locking onto dark hair, bangs, eyebrows, or white bone masks)
+  const isIrisPixel = (r, g, b, a) => {
+    if (a < 200) return false;
+    if (isSkinPixel(r, g, b, a)) return false;
+    const sat = Math.max(r, g, b) - Math.min(r, g, b);
+    const lum = r * 0.299 + g * 0.587 + b * 0.114;
+    // Colored anime iris (cyan, blue, red, amber, gold, emerald, violet) — excludes dark hair & grey/white mask
+    return sat >= 42 && lum >= 36 && lum <= 228;
+  };
 
-    const x0 = Math.max(0, Math.floor(defaultEx - 4));
-    const x1 = Math.min(SPRITE_SIZE - 1, Math.ceil(defaultEx + 4));
-    const y0 = Math.max(0, Math.floor(defaultEy - 4));
-    const y1 = Math.min(SPRITE_SIZE - 1, Math.ceil(defaultEy + 4));
+  const isScleraNearDark = (x, y) => {
+    const idx = (y * SPRITE_SIZE + x) * 4;
+    const r = bytes[idx];
+    const g = bytes[idx + 1];
+    const b = bytes[idx + 2];
+    const a = bytes[idx + 3];
+    if (a < 210) return false;
+    const sat = Math.max(r, g, b) - Math.min(r, g, b);
+    if (!(r > 218 && g > 218 && b > 218 && sat < 28)) return false;
+    // Must be directly next to a dark pupil or colored iris AND have skin nearby (not a white forehead mask)
+    let hasPupilOrIris = false;
+    let hasSkinNeighbor = false;
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || nx >= SPRITE_SIZE || ny < 0 || ny >= SPRITE_SIZE) continue;
+        const nIdx = (ny * SPRITE_SIZE + nx) * 4;
+        const nr = bytes[nIdx];
+        const ng = bytes[nIdx + 1];
+        const nb = bytes[nIdx + 2];
+        const na = bytes[nIdx + 3];
+        if (na < 190) continue;
+        const nLum = nr * 0.299 + ng * 0.587 + nb * 0.114;
+        if (isIrisPixel(nr, ng, nb, na) || (nLum < 85 && Math.abs(dx) <= 1 && Math.abs(dy) <= 1)) {
+          hasPupilOrIris = true;
+        }
+        if (isSkinPixel(nr, ng, nb, na)) {
+          hasSkinNeighbor = true;
+        }
+      }
+    }
+    return hasPupilOrIris && hasSkinNeighbor;
+  };
 
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
+  const detectEyeSide = (sideSign) => {
+    // Search the true eye zone on this side of the face (left = -1, right = +1)
+    const xStart = Math.max(
+      2,
+      Math.floor(sideSign < 0 ? faceCx - 16 : faceCx + 1)
+    );
+    const xEnd = Math.min(
+      SPRITE_SIZE - 3,
+      Math.ceil(sideSign < 0 ? faceCx - 1 : faceCx + 16)
+    );
+    const yStart = Math.max(2, Math.floor(faceCy - 7));
+    const yEnd = Math.min(SPRITE_SIZE - 3, Math.ceil(faceCy + 11));
+
+    const seeds = [];
+    for (let y = yStart; y <= yEnd; y++) {
+      for (let x = xStart; x <= xEnd; x++) {
         const idx = (y * SPRITE_SIZE + x) * 4;
         const r = bytes[idx];
         const g = bytes[idx + 1];
         const b = bytes[idx + 2];
         const a = bytes[idx + 3];
-        if (a < 200) continue;
-        const dist = colorDist(r, g, b, skinR, skinG, skinB);
-        const lum = r * 0.299 + g * 0.587 + b * 0.114;
-        const sat = Math.max(r, g, b) - Math.min(r, g, b);
-        if (dist > 42 && (lum < 135 || sat > 36)) {
-          sumX += x;
-          sumY += y;
-          count++;
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
+        if (isIrisPixel(r, g, b, a)) {
+          seeds.push({ x, y, w: 2.2 });
+        } else if (isScleraNearDark(x, y)) {
+          seeds.push({ x, y, w: 1.0 });
         }
       }
     }
 
-    const ex = count >= 4 ? Math.max(defaultEx - 2, Math.min(defaultEx + 2, sumX / count)) : defaultEx;
-    const ey = count >= 4 ? Math.max(defaultEy - 2, Math.min(defaultEy + 2, sumY / count)) : defaultEy;
-    const rx = count >= 4 ? Math.max(3.2, Math.min(4.3, (maxX - minX) * 0.52 + 0.6)) : 3.6;
-    const ry = count >= 4 ? Math.max(2.6, Math.min(3.5, (maxY - minY) * 0.52 + 0.5)) : 3.0;
+    // If we cannot confidently detect a real eye on this side (e.g. masked/visor/covered by bangs), skip blinking it
+    if (seeds.length < 4) {
+      return { ex: faceCx + sideSign * 7, ey: faceCy, rx: 0, ry: 0, maskPixels: [] };
+    }
 
+    // Find the densest 7x7 eye core (ignores stray hair accessories or collar pixels)
+    let bestSeed = seeds[0];
+    let bestScore = -1;
+    for (let i = 0; i < seeds.length; i++) {
+      const s = seeds[i];
+      let score = 0;
+      for (let j = 0; j < seeds.length; j++) {
+        const o = seeds[j];
+        if (Math.abs(o.x - s.x) <= 4 && Math.abs(o.y - s.y) <= 3) {
+          score += o.w;
+        }
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestSeed = s;
+      }
+    }
+
+    // Compute exact bounding box & weighted centroid strictly from pixels in the winning eye cluster
+    let sumX = 0;
+    let sumY = 0;
+    let sumW = 0;
+    let minX = SPRITE_SIZE;
+    let maxX = 0;
+    let minY = SPRITE_SIZE;
+    let maxY = 0;
+    let clusterCount = 0;
+
+    for (let i = 0; i < seeds.length; i++) {
+      const s = seeds[i];
+      if (Math.abs(s.x - bestSeed.x) <= 5 && Math.abs(s.y - bestSeed.y) <= 4) {
+        sumX += s.x * s.w;
+        sumY += s.y * s.w;
+        sumW += s.w;
+        clusterCount++;
+        if (s.x < minX) minX = s.x;
+        if (s.x > maxX) maxX = s.x;
+        if (s.y < minY) minY = s.y;
+        if (s.y > maxY) maxY = s.y;
+      }
+    }
+
+    if (clusterCount < 3 || sumW <= 0) {
+      return { ex: faceCx + sideSign * 7, ey: faceCy, rx: 0, ry: 0, maskPixels: [] };
+    }
+
+    const ex = sumX / sumW;
+    const ey = sumY / sumW;
+    const rx = Math.max(2.4, Math.min(4.6, (maxX - minX) * 0.55 + 0.8));
+    const ry = Math.max(2.0, Math.min(3.8, (maxY - minY) * 0.55 + 0.6));
+
+    // Collect ONLY true eye pixels (iris, sclera, and enclosed dark pupil inside the tight eye ellipse)
+    // Never eat upward into eyebrows/bangs above (minY - 1)
     const maskPixels = [];
-    const mx0 = Math.max(0, Math.floor(ex - rx - 1));
-    const mx1 = Math.min(SPRITE_SIZE - 1, Math.ceil(ex + rx + 1));
-    const my0 = Math.max(0, Math.floor(ey - ry - 1));
-    const my1 = Math.min(SPRITE_SIZE - 1, Math.ceil(ey + ry + 1));
+    const mx0 = Math.max(0, Math.floor(ex - rx));
+    const mx1 = Math.min(SPRITE_SIZE - 1, Math.ceil(ex + rx));
+    const my0 = Math.max(0, Math.floor(Math.max(minY - 1, ey - ry)));
+    const my1 = Math.min(SPRITE_SIZE - 1, Math.ceil(Math.min(maxY + 1, ey + ry)));
 
     for (let y = my0; y <= my1; y++) {
       for (let x = mx0; x <= mx1; x++) {
         const normD = ((x - ex) / rx) ** 2 + ((y - ey) / ry) ** 2;
-        if (normD > 1.05) continue;
+        if (normD > 1.0) continue;
         const idx = (y * SPRITE_SIZE + x) * 4;
         const r = bytes[idx];
         const g = bytes[idx + 1];
         const b = bytes[idx + 2];
         const a = bytes[idx + 3];
-        if (a < 150) continue;
-        const dist = colorDist(r, g, b, skinR, skinG, skinB);
-        const isSclera = r > 232 && g > 232 && b > 232 && dist > 12;
-        if (dist > 26 || isSclera) {
+        if (a < 180) continue;
+        if (isSkinPixel(r, g, b, a)) continue;
+        const lum = r * 0.299 + g * 0.587 + b * 0.114;
+        const sat = Math.max(r, g, b) - Math.min(r, g, b);
+        const isSclera = r > 215 && g > 215 && b > 215 && sat < 30;
+        const isPupil = lum < 95 && y >= minY && y <= maxY;
+        if (isIrisPixel(r, g, b, a) || isSclera || isPupil) {
           maskPixels.push({ x, y, pos: y * SPRITE_SIZE + x });
         }
       }
@@ -157,8 +271,8 @@ function analyzeSpriteImage(img, cxNorm, cyNorm) {
     return { ex, ey, rx, ry, maskPixels };
   };
 
-  const leftEye = detectEye(cx - 0.068 * SPRITE_SIZE, cy);
-  const rightEye = detectEye(cx + 0.064 * SPRITE_SIZE, cy);
+  const leftEye = detectEyeSide(-1);
+  const rightEye = detectEyeSide(1);
 
   return {
     srcU32,
@@ -250,47 +364,20 @@ export function AnimatedCharacterSprite({
           applyBlink(spriteData.rightEye);
         }
 
-        // 2. Apply wind-blown hair sway & gentle chest breathing (feet anchored)
+        // 2. Apply clean whole-body vertical up-and-down bob (no hair sway/warping)
         outU32.fill(0);
         const tLocal = t + phase;
-        const breatheOsc = Math.sin(tLocal * 2.1);
-        const gustGlobal = 0.45 + Math.sin(tLocal * 2.5) * 0.65 + Math.sin(tLocal * 4.7 + 0.7) * 0.35;
-        const cx = spriteData.cxNorm;
-        const crownLine = Math.max(0.28, spriteData.cyNorm - 0.032);
+        const bobY = Math.sin(tLocal * 2.6) * 2.8;
 
         for (let dy = 0; dy < OUT_SIZE; dy++) {
-          const ny = dy / OUT_SIZE;
-          const breatheWeight = ny >= 0.64 ? 0 : Math.min(1, (0.64 - ny) / 0.28);
-          const breatheY = breatheOsc * 0.65 * breatheWeight;
-
-          const crownWeight = ny < crownLine ? Math.pow((crownLine - ny) / crownLine, 1.05) : 0;
-          const crownWind =
-            crownWeight > 0
-              ? (gustGlobal * 5.6 + Math.sin(tLocal * 5.2 + ny * 11.0) * 1.8) * crownWeight
-              : 0;
-          const bottomAnchor = ny > 0.52 ? Math.max(0, (0.62 - ny) / 0.10) : 1;
-          const rowWave = Math.sin(tLocal * 3.1 - ny * 6.5) * 0.6 + gustGlobal * 0.45;
-
+          const sy = Math.floor((dy - bobY) * 0.5);
+          if (sy < 0 || sy >= SPRITE_SIZE) continue;
           const rowOffset = dy * OUT_SIZE;
+          const srcRowOffset = sy * SPRITE_SIZE;
 
           for (let dx = 0; dx < OUT_SIZE; dx++) {
-            const nx = dx / OUT_SIZE;
-            const distFromFace = Math.abs(nx - cx);
-            const sideRatio = distFromFace > 0.115 ? Math.min(1, (distFromFace - 0.115) / 0.15) : 0;
-            const sideWind = sideRatio > 0 ? rowWave * 5.4 * sideRatio * bottomAnchor : 0;
-
-            const flutterWeight = Math.max(crownWeight * 0.9, sideRatio * bottomAnchor);
-            const tipFlutterY =
-              flutterWeight > 0.15
-                ? Math.sin(tLocal * 4.2 + nx * 12.0 - ny * 5.0) * 1.35 * flutterWeight
-                : 0;
-
-            const sx = Math.floor((dx - (crownWind + sideWind)) * 0.5);
-            if (sx < 0 || sx >= SPRITE_SIZE) continue;
-            const sy = Math.floor((dy - breatheY - tipFlutterY) * 0.5);
-            if (sy < 0 || sy >= SPRITE_SIZE) continue;
-
-            outU32[rowOffset + dx] = workU32[sy * SPRITE_SIZE + sx];
+            const sx = dx >> 1;
+            outU32[rowOffset + dx] = workU32[srcRowOffset + sx];
           }
         }
 

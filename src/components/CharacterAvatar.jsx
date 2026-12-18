@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { isSignatureWeaponMatch, resolveWeaponDisplay } from '../data/weapons';
+import { getSignatureWeaponForUnit, isSignatureWeaponMatch, resolveWeaponDisplay } from '../data/weapons';
 import { resolveArrancarDisplay } from '../data/arrancars';
 import { canUnitEquipMask, getCharacterFaceAnchor, getMaskFacePlacement } from '../data/masks';
 import { getRarityVisual } from '../data/rarityEffects';
@@ -15,16 +15,27 @@ function usePixelMaskUrl(src, maskObj, faceYaw = -0.21) {
 /**
  * แสดงภาพตัวละครพร้อมอาวุธจับตรงตำแหน่งมือพอดี หน้ากากฮอลโลว์ ร่างปลดปล่อยอารันคาร์ และออร่าตามระดับ B–UR (UR สีรุ้ง)
  */
-export function CharacterAvatar({ char, sizeClass = 'w-16 h-16', animated = false, noMargin = false }) {
+export function CharacterAvatar({
+  char,
+  sizeClass = 'w-16 h-16',
+  animated = false,
+  noMargin = false,
+  autoSignatureWeapon = false,
+}) {
   const arrancarInfo = char?.faction === 'arrancar' ? resolveArrancarDisplay(char) : null;
   const isSegunda = (arrancarInfo?.releaseStage ?? 1) >= 2;
   const charImgSrc = arrancarInfo?.image || char?.image;
   const faceAnchor = animated ? getCharacterFaceAnchor(char) : null;
   const rarityVis = getRarityVisual(char?.rarity);
 
-  const weapon = char?.equippedWeapon;
+  const weapon = char?.equippedWeapon || (autoSignatureWeapon ? getSignatureWeaponForUnit(char) : null);
+  const isReaperSigArmed = Boolean(
+    char?.faction === 'reaper' &&
+      weapon?.isReaperSignature &&
+      weapon?.armedSpriteSrc
+  );
   const effectiveChar = charImgSrc && char ? { ...char, effectiveImage: charImgSrc } : char;
-  const resolved = weapon ? resolveWeaponDisplay(weapon, undefined, effectiveChar) : null;
+  const resolved = weapon && !isReaperSigArmed ? resolveWeaponDisplay(weapon, undefined, effectiveChar) : null;
   const weaponSrc = resolved?.handImage || null;
   const stage = resolved?.stage || 1;
   const isStage2 = stage >= 2;
@@ -122,7 +133,17 @@ export function CharacterAvatar({ char, sizeClass = 'w-16 h-16', animated = fals
         />
       )}
 
-      {animated ? (
+      {isReaperSigArmed ? (
+        <img
+          src={weapon.armedSpriteSrc}
+          alt={char.name}
+          style={{
+            imageRendering: 'auto',
+            filter: charFilter || 'drop-shadow(0 4px 8px rgba(0,0,0,0.85))',
+          }}
+          className="relative w-full h-full object-contain -scale-x-100"
+        />
+      ) : animated ? (
         <AnimatedCharacterSprite
           src={charImgSrc}
           alt={char.name}
